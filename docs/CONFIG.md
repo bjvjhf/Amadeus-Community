@@ -2,7 +2,17 @@
 
 ## 安装与排错
 
-支持验证范围为 Windows x64、Node.js 24、npm 和锁定的 Electron 45.7.0。打开项目根目录，运行 [README 的五条命令](../README.md)。`npm ci` 会按锁文件重建依赖目录。首次下载 Electron 需要联网，`doctor` 只检查本机文件。之后运行 `npm.cmd start` 即可。
+| 用途 | 准备工作 |
+| --- | --- |
+| 启动应用 | Windows x64，推荐 [Node.js 24](https://nodejs.org/) x64 和随附的 npm。最低 Node.js 22.12 |
+| 首次安装 | 完整解压到新的本地可写目录，双击 `启动公开版.bat` 按 Y。脚本按 `package-lock.json` 安装项目依赖并下载 Electron 45.7.0，需要联网。按 N 退出，不安装 |
+| 之后使用 | 双击同一个脚本。已安装的 Electron 直接启动，无需重新下载。也可以在项目目录运行 `npm.cmd start` |
+| 显示自备模型 | 按 [Live2D 文档](LIVE2D.md) 准备模型、Cubism Core、PIXI 和 pixi-live2d-display。只有自己用 Zipzi 建模时才需要相应编辑器，使用 Python SDK 时再装对应的 Python |
+
+想用命令行从零安装时，按 [README](../README.md) 操作。`npm ci` 会重建依赖目录，只在新目录中运行。在 PowerShell 运行 `.\启动公开版.bat --check` 可执行本机检查和离线测试，不打开日常窗口。尚未安装时仍会先询问是否下载。
+
+- 不要直接在压缩包内运行。提示缺少 Node.js 时请确认安装的是 x64 版本，在新窗口运行 `node -v` 和 `npm.cmd -v`。
+- 如果只中断了 Electron 下载，可以重新双击并确认。脚本不会自动清空已有的依赖目录。提示依赖不完整时，可在新的空目录中重新解压、启动。
 
 - 提示找不到 `package.json`，切到同时包含 `main`、`renderer` 和 `package-lock.json` 的目录。若 PowerShell 禁用脚本，使用 `npm.cmd`。
 - `npm ci` 已完成但启动提示缺少 Electron 时，单独运行 `node node_modules/electron/install.js`。若下载中断，检查当前网络到软件包仓库及发行文件服务器的可用性。只有你信任备用镜像时才使用下方临时设置，保留安装器的校验，不更改应用的对话地址。关闭当前 PowerShell 后设置失效。

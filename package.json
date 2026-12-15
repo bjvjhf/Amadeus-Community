@@ -1,7 +1,7 @@
 {
   "name": "amadeus-community",
   "productName": "Amadeus Community",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "AGPL-3.0-only",
   "description": "可接入自有 Live2D 的双语桌面对话与本地记忆应用",
   "private": true,
