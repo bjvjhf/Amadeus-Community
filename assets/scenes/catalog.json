@@ -1,0 +1,308 @@
+{
+  "living_room": {
+    "label": "客厅",
+    "stageLabel": "LIVING ROOM",
+    "group": "home",
+    "outdoor": false,
+    "defaultLighting": "afternoon",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 1.0,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "indoor_day",
+    "contextJa": "ソファと本棚があり、木のテーブルにカップが置かれているリビング。",
+    "backgrounds": {
+      "morning": "living_room_morning.png",
+      "noon": "living_room_noon.png",
+      "afternoon": "living_room_afternoon.png",
+      "night": "living_room_night.png",
+      "rain": "living_room_rain.png",
+      "snow": "living_room_snow.png"
+    },
+    "fallbacks": {
+      "dusk": "afternoon"
+    }
+  },
+  "balcony": {
+    "label": "阳台",
+    "stageLabel": "BALCONY",
+    "group": "home",
+    "outdoor": true,
+    "defaultLighting": "morning",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 0.97,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "wind_chimes",
+    "contextJa": "植木鉢の並ぶベランダ。手すりの向こうに街の屋根が見える。",
+    "backgrounds": {
+      "morning": "balcony_morning.png",
+      "noon": "balcony_noon.png",
+      "night": "balcony_night.png",
+      "rain": "balcony_rain.png",
+      "snow": "balcony_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "seaside_ryokan": {
+    "label": "海边旅店",
+    "stageLabel": "SEASIDE RYOKAN",
+    "group": "outing",
+    "outdoor": false,
+    "defaultLighting": "morning",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 1.0,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "waves",
+    "contextJa": "海を望む和室。畳の上に低い卓と座布団がある。",
+    "backgrounds": {
+      "morning": "seaside_ryokan_morning.png",
+      "noon": "seaside_ryokan_noon.png",
+      "night": "seaside_ryokan_night.png",
+      "rain": "seaside_ryokan_rain.png",
+      "snow": "seaside_ryokan_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "morning"
+    },
+    "focusX": 50
+  },
+  "print_gallery": {
+    "label": "版画书店",
+    "stageLabel": "PRINT GALLERY",
+    "group": "outing",
+    "outdoor": false,
+    "defaultLighting": "noon",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 1.0,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "cafe",
+    "contextJa": "木の棚に画集や額入りの版画が並ぶ静かな書店。",
+    "backgrounds": {
+      "morning": "print_gallery_morning.png",
+      "noon": "print_gallery_noon.png",
+      "night": "print_gallery_night.png",
+      "rain": "print_gallery_rain.png",
+      "snow": "print_gallery_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "city_hotel": {
+    "label": "城市酒店",
+    "stageLabel": "CITY HOTEL",
+    "group": "outing",
+    "outdoor": false,
+    "defaultLighting": "night",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 1.0,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "indoor_night",
+    "contextJa": "窓から街が見えるホテルの客室。机にスタンドがある。",
+    "backgrounds": {
+      "morning": "city_hotel_morning.png",
+      "noon": "city_hotel_noon.png",
+      "night": "city_hotel_night.png",
+      "rain": "city_hotel_rain.png",
+      "snow": "city_hotel_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "morning"
+    },
+    "focusX": 50
+  },
+  "seaside_beach": {
+    "label": "海滩",
+    "stageLabel": "SEASIDE BEACH",
+    "group": "outing",
+    "outdoor": true,
+    "defaultLighting": "noon",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 0.96,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "waves",
+    "contextJa": "水平線と岬が見える砂浜。波が静かに寄せている。",
+    "backgrounds": {
+      "morning": "seaside_beach_morning.png",
+      "noon": "seaside_beach_noon.png",
+      "night": "seaside_beach_night.png",
+      "rain": "seaside_beach_rain.png",
+      "snow": "seaside_beach_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "morning"
+    },
+    "focusX": 50
+  },
+  "neighborhood_street": {
+    "label": "街区",
+    "stageLabel": "NEIGHBORHOOD",
+    "group": "outing",
+    "outdoor": true,
+    "defaultLighting": "noon",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 0.96,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "cicadas",
+    "contextJa": "パン屋の角に郵便ポストと自転車がある商店街。",
+    "backgrounds": {
+      "morning": "neighborhood_street_morning.png",
+      "noon": "neighborhood_street_noon.png",
+      "night": "neighborhood_street_night.png",
+      "rain": "neighborhood_street_rain.png",
+      "snow": "neighborhood_street_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "bus_stop": {
+    "label": "公交站",
+    "stageLabel": "BUS STOP",
+    "group": "outing",
+    "outdoor": true,
+    "defaultLighting": "morning",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 0.96,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "cicadas",
+    "contextJa": "屋根と木製ベンチのあるバス停。横に時刻表がある。",
+    "backgrounds": {
+      "morning": "bus_stop_morning.png",
+      "noon": "bus_stop_noon.png",
+      "night": "bus_stop_night.png",
+      "rain": "bus_stop_rain.png",
+      "snow": "bus_stop_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "neighborhood_bistro": {
+    "label": "洋食餐厅",
+    "stageLabel": "BISTRO",
+    "group": "outing",
+    "outdoor": false,
+    "defaultLighting": "night",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 1.0,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "cafe",
+    "contextJa": "通りに面したレストランの窓際。テーブルにグラスが並ぶ。",
+    "backgrounds": {
+      "morning": "neighborhood_bistro_morning.png",
+      "noon": "neighborhood_bistro_noon.png",
+      "night": "neighborhood_bistro_night.png",
+      "rain": "neighborhood_bistro_rain.png",
+      "snow": "neighborhood_bistro_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "riverside_walk": {
+    "label": "河畔",
+    "stageLabel": "RIVERSIDE",
+    "group": "outing",
+    "outdoor": true,
+    "defaultLighting": "morning",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 0.96,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "cicadas",
+    "contextJa": "赤い鉄橋が見える川沿いの道。木陰にベンチがある。",
+    "backgrounds": {
+      "morning": "riverside_walk_morning.png",
+      "noon": "riverside_walk_noon.png",
+      "night": "riverside_walk_night.png",
+      "rain": "riverside_walk_rain.png",
+      "snow": "riverside_walk_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "university_lab": {
+    "label": "大学研究室",
+    "stageLabel": "RESEARCH LAB",
+    "group": "outing",
+    "outdoor": false,
+    "defaultLighting": "noon",
+    "defaultCamera": "bust",
+    "cameraOffset": {
+      "zoom": 1.0,
+      "panX": 0,
+      "panY": 0
+    },
+    "ambient": "indoor_day",
+    "contextJa": "大学の研究室。窓辺に顕微鏡とモニター、実験器具が並ぶ。",
+    "backgrounds": {
+      "morning": "university_lab_morning.png",
+      "noon": "university_lab_noon.png",
+      "night": "university_lab_night.png",
+      "rain": "university_lab_rain.png",
+      "snow": "university_lab_snow.png"
+    },
+    "fallbacks": {
+      "afternoon": "noon",
+      "dusk": "night"
+    },
+    "focusX": 50
+  },
+  "studio": {
+    "label": "纯黑舞台",
+    "stageLabel": "STUDIO",
+    "group": "home",
+    "outdoor": false,
+    "contextJa": "",
+    "defaultLighting": "night",
+    "defaultCamera": "bust",
+    "backgrounds": {}
+  }
+}

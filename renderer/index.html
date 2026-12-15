@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-eval'; style-src 'self' file: 'unsafe-inline'; img-src file: data: blob:; media-src file: blob:; connect-src file: blob: data:; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <title>Amadeus Community</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="glow.css">
+</head>
+<body>
+  <!-- 暖光主舞台，常驻输入与双语字幕 -->
+  <main id="stage" data-scene="living_room" data-lighting="afternoon" data-native-light="1">
+    <div id="sceneBg"></div>
+    <div id="sceneBgPrev" aria-hidden="true"></div>
+    <div id="ambientTint"></div>
+    <canvas id="fxCanvas"></canvas>
+    <canvas id="l2d"></canvas>
+
+    <header class="stage-top">
+      <div class="wordmark">
+        <strong class="community-mark">Amadeus</strong>
+        <small id="stageMeta" hidden></small>
+        <button id="locationBtn" data-panel="scene" title="场景、时段与天气" aria-controls="side" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="weather sun"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="weather moon"><path d="M20 14a8 8 0 0 1-10-10 8.6 8.6 0 1 0 10 10"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="weather rain"><path d="M5 15c-4-1-3-8 1-8a6 6 0 0 1 11 2c5-1 6 5 2 6M9 14l-2 4m7-4-3 6m7-6-2 4"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="weather snow"><path d="M12 2v20m-3-18 3 3 3-3m-6 16 3-3 3 3M3 7l18 10m-2-4-3 1v3M8 7v3l-3 1M3 17 21 7M5 13l3 1v3M16 7v3l3 1"/></svg>
+          <span id="locationLabel">客厅 · 午后</span><svg viewBox="0 0 24 24" aria-hidden="true" class="chevron"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+      </div>
+      <nav class="stage-tools" aria-label="常用操作">
+        <button id="historyBtn" title="对话记录" aria-label="对话记录" data-panel="chat" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v5h5M3 10a9 9 0 1 1 1.5 7M12 7v5l4 2"/></svg></button>
+        <button id="wardrobeBtn" title="衣橱" aria-label="衣橱" data-panel="outfit" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4C9 8 15 8 16 4l6 3-2 5-3-1v9H7v-9l-3 1-2-5z"/></svg></button>
+        <button id="soundBtn" title="声音" aria-label="声音" data-panel="sound" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-15v18m5-15v12m4-8v4"/></svg></button>
+        <button id="settingsBtn" title="设置" aria-label="设置" data-panel="settings" aria-controls="side" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m4 0h5M4 17h4m4 0h8M11 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg></button>
+        <button id="theatreBtn" title="纯陪伴（Tab）" aria-label="纯陪伴（Tab）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V5h5m6 0h5v5m0 4v5h-5M9 19H4v-5"/></svg></button>
+      </nav>
+    </header>
+    <div id="followNotice" hidden>
+      <span id="followText" role="status"></span>
+      <button type="button" id="followAction"></button>
+      <button type="button" id="followDismiss" aria-label="收起提示">×</button>
+    </div>
+    <div id="statusBadge" class="status-badge" role="status">
+      <span class="dot"></span><span id="statusText">初始化舞台中…</span>
+    </div>
+    <button id="wakeBtn" title="返回对话（Esc 或 Tab）">返回对话 · Esc</button>
+
+    <section id="stageDock" aria-label="对话与字幕">
+      <div id="subtitle" class="empty">
+        <div id="subAside"></div>
+        <div id="captionText" tabindex="0" aria-label="本轮字幕，可上下滚动回看">
+          <div id="subPrimary"></div>
+        </div>
+        <div id="subSecondary"></div>
+        <button type="button" id="captionLatest" aria-controls="captionText" hidden>回到最新 ↓</button>
+      </div>
+      <div id="compose">
+        <div id="memoryNotice" hidden>
+          <span id="memoryNote" role="status"></span>
+          <button id="memoryAction" class="mini-btn" hidden></button>
+        </div>
+        <div id="historyAlert" hidden>
+          <div id="historyWarning" role="alert"></div>
+          <button id="exportHistory" class="mini-btn">导出全部会话</button>
+          <button id="exportOriginal" class="mini-btn" hidden>另存原件</button>
+          <button id="restoreHistory" class="mini-btn" hidden>恢复副本</button>
+          <button id="retryHistory" class="mini-btn" hidden>重试保存</button>
+          <span id="exportResult" role="status"></span>
+        </div>
+        <div id="contextBar">
+          <input id="imageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+          <button id="imageRemove" title="移除图片" hidden><img id="imagePreview" alt="待发送图片"> ×</button>
+          <span id="contextHint" role="status"></span>
+        </div>
+        <div class="inputrow">
+          <div class="compose-tools">
+            <button id="attachImage" aria-label="选择图片"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M3 17l5-5 4 4 4-5 5 6M13 9a1 1 0 1 0-2 0 1 1 0 1 0 2 0"/></svg></button>
+            <button id="searchOnce" aria-pressed="false" aria-label="仅本次联网搜索" title="仅本次将输入的文字作为搜索词发送至 DeepSeek"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18"/></svg></button>
+          </div>
+          <textarea id="chatInput" rows="1" placeholder="和朋友说点什么…" aria-label="对话输入" title="Enter 发送，Shift+Enter 换行。输入「记住：…」可永久记下" autocomplete="off" spellcheck="false"></textarea>
+          <div class="compose-tools">
+            <button id="micBtn" aria-label="麦克风" title="点击开始录音，再次点击发送"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 10v1a7 7 0 0 0 14 0v-1M12 18v3M9 21h6"/></svg></button>
+            <button id="stopSpeakBtn" title="停止当前回答、录音与语音" aria-label="停止" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg></button>
+            <button id="sendBtn" aria-label="发送" title="发送（Enter）"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="side" class="hidden" aria-label="对话与设置">
+    <div class="side-head">
+      <nav id="tabs" aria-label="侧栏">
+        <button data-tab="chat" class="active">对话</button>
+        <button data-tab="scene">环境</button>
+        <button data-tab="memory">记忆</button>
+        <button data-tab="settings">设置</button>
+      </nav>
+      <button id="closeSideBtn" title="收起侧栏（Esc）" aria-label="收起侧栏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6"/></svg></button>
+    </div>
+    <!-- Tab 1: 陪伴对话 -->
+    <section id="tab-chat" class="tab">
+      <div class="chat-toolbar">
+        <div class="chat-session-heading">
+          <span id="chatSessionLabel">当前会话</span>
+          <button id="rememberSession" class="mini-btn active" disabled>等待完整回复</button>
+          <button id="newSessionBtn" class="mini-btn">新会话</button>
+          <details id="chatMore">
+            <summary title="会话与快捷设置" aria-label="更多会话操作">•••</summary>
+            <div class="chat-toolbar-actions">
+              <button id="sessionDrawerBtn" class="mini-btn">会话列表</button>
+              <button id="exportSession" class="mini-btn" title="保存为 Markdown、纯文本或 JSON" disabled>导出本篇</button>
+              <button id="voiceToggleBtn" class="mini-btn active">语音：开</button>
+              <button id="asideToggleBtn" class="mini-btn active" title="偶尔附上简短的动作描写，语音不会念出">微旁白：开</button>
+            </div>
+          </details>
+        </div>
+        <div id="archiveHint" class="hint" role="status"></div>
+      </div>
+
+      <div id="sessionDrawer" class="hidden">
+        <div class="session-header">
+          <span>本地历史会话</span>
+          <button id="exportSessions" class="mini-btn" title="导出所有会话的文字和译文，含私人内容">导出全部会话</button>
+          <button id="closeDrawerBtn" class="mini-btn">收起</button>
+        </div>
+        <div id="sessionList" class="session-list"></div>
+      </div>
+
+      <dialog id="renameSessionDialog" aria-labelledby="renameSessionLabel" aria-describedby="renameSessionHint">
+        <form id="renameSessionForm">
+          <div class="field">
+            <label id="renameSessionLabel" for="sessionName">重命名会话</label>
+            <input id="sessionName" type="text" autocomplete="off" placeholder="输入会话名称" required autofocus>
+          </div>
+          <p class="hint" id="renameSessionHint">只改会话名称，日记题名不变。</p>
+          <div class="archive-actions">
+            <button class="mini-btn" type="button" id="cancelSessionName">取消</button>
+            <button class="mini-btn active" type="submit" id="saveSessionName">保存</button>
+          </div>
+        </form>
+      </dialog>
+
+      <div id="messages"></div>
+
+      <div id="turnActions" hidden>
+        <button id="recallTurn" title="撤回最后一轮，放回输入框">撤回</button>
+        <button id="retryTurn" title="新答和译文保存成功后替换原答">重新生成</button>
+        <button id="searchRetry" title="将上次输入的文字交给 DeepSeek 搜索后重答">联网重答</button>
+      </div>
+      <div class="chat-options">
+        <button id="subtitleToggleBtn" class="mini-btn" title="切换舞台字幕（双语 / 仅中文 / 隐藏）">字幕：双语</button>
+        <select id="quickSearch" aria-label="联网搜索模式" title="切换联网模式（Ctrl+Shift+S）">
+          <option value="manual">手动联网</option>
+          <option value="off">联网关</option>
+        </select>
+      </div>
+    </section>
+    <!-- 环境 -->
+    <section id="tab-scene" class="tab hidden">
+      <nav id="environmentTabs" aria-label="环境与外观">
+        <button data-section="scene">场景</button>
+        <button data-section="outfit">衣橱</button>
+        <button data-section="sound">声音</button>
+        <button data-section="camera">镜头</button>
+      </nav>
+      <div class="panel-scroll">
+        <details class="card drawer-card" id="sceneDrawer" data-group="scene">
+          <summary class="drawer-summary">
+            <span class="drawer-title">地点</span>
+            <span class="drawer-right">
+              <span id="currentSceneBadge" class="drawer-current">客厅</span>
+              <span id="sceneCountBadge" class="card-meta"></span>
+              <span class="drawer-chevron" aria-hidden="true">▾</span>
+            </span>
+          </summary>
+          <div class="drawer-body">
+            <label class="follow-row">跟随对话切景
+              <select id="followScene"><option value="off">关闭</option><option value="ask">仅建议</option><option value="auto">自动</option></select>
+            </label>
+            <p class="hint">例如「（我们走到了公交站）」。只在本次对话里生效，保留天气和镜头。</p>
+            <div id="sceneBtns" class="scene-groups" role="group" aria-label="舞台场景"></div>
+          </div>
+        </details>
+
+        <div class="card" id="lightCard" data-group="scene">
+          <h3><span>时段与天气</span><span id="lightSource" class="card-meta"></span></h3>
+          <div id="lightBtns">
+            <button class="opt-btn" data-lighting="morning"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 20h14M6 17a6 6 0 0 1 12 0M12 3v5m-3-2 3-3 3 3M3 9l2 2m14 0 2-2"/></svg>清晨</button>
+            <button class="opt-btn" data-lighting="noon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>正午</button>
+            <button class="opt-btn active" data-lighting="afternoon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15a7 7 0 1 1 14 0M2 15h20m-17 4h10m4 0h1M12 2v2M4 5l1 1m15-1-1 1"/></svg>午后</button>
+            <button class="opt-btn" data-lighting="dusk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20M5 20h14M6 17a6 6 0 0 1 12 0M12 3v5m-3-3 3 3 3-3M3 9l2 2m14 0 2-2"/></svg>黄昏</button>
+            <button class="opt-btn" data-lighting="night"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14a8 8 0 0 1-10-10 8.6 8.6 0 1 0 10 10M17 3v5m-2.5-2.5h5"/></svg>夜晚</button>
+            <button class="opt-btn" data-lighting="rain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15c-4-1-3-8 1-8a6 6 0 0 1 11 2c5-1 6 5 2 6M9 14l-2 4m7-4-3 6m7-6-2 4"/></svg>雨天</button>
+            <button class="opt-btn" data-lighting="snow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20m-3-18 3 3 3-3m-6 16 3-3 3 3M3 7l18 10m-2-4-3 1v3M8 7v3l-3 1M3 17 21 7M5 13l3 1v3M16 7v3l3 1"/></svg>雪天</button>
+          </div>
+          <p class="hint" id="lightLegend">圆点表示独立原画，其余选项使用光效。</p>
+        </div>
+
+        <div class="card" data-group="sound">
+          <h3>
+            <span>环境音</span>
+            <span id="ambientStatusBadge" class="card-meta">随场景 · 室内静谧</span>
+          </h3>
+          <div class="audio-row">
+            <button id="ambientToggleBtn" type="button" class="opt-btn active">白噪音：开</button>
+            <input id="ambientVolRange" class="vol-slider" type="range" min="0" max="100" value="35" aria-label="白噪音音量">
+            <span id="ambientVolVal" class="vol-val">35%</span>
+          </div>
+          <div class="grid-3" id="ambientPresetBtns" role="group" aria-label="白噪音预设">
+            <button type="button" class="opt-btn active" data-ambient="auto">随场景自动</button>
+            <button type="button" class="opt-btn" data-ambient="rain">窗外细雨</button>
+            <button type="button" class="opt-btn" data-ambient="snow_wind">冬雪微风</button>
+            <button type="button" class="opt-btn" data-ambient="waves">海岸浪声</button>
+            <button type="button" class="opt-btn" data-ambient="cicadas">夏日蝉鸣</button>
+            <button type="button" class="opt-btn" data-ambient="summer_night">夏夜虫鸣</button>
+            <button type="button" class="opt-btn" data-ambient="fireplace">暖室炉火</button>
+            <button type="button" class="opt-btn" data-ambient="wind_chimes">窗边风铃</button>
+            <button type="button" class="opt-btn" data-ambient="cafe">书店轻语</button>
+          </div>
+          <div class="audio-row">
+            <button id="bgmToggleBtn" type="button" class="opt-btn">音乐：关</button>
+            <input id="bgmVolRange" class="vol-slider" type="range" min="0" max="100" value="22" aria-label="轻 BGM 音量">
+            <span id="bgmVolVal" class="vol-val">22%</span>
+          </div>
+          <div class="bgm-player-row">
+            <button id="bgmPrevBtn" type="button" class="mini-btn" title="上一首轻 BGM">◀</button>
+            <select id="bgmTrackSelect" class="bgm-select" aria-label="选择轻 BGM 曲目"></select>
+            <button id="bgmNextBtn" type="button" class="mini-btn" title="下一首轻 BGM">▶</button>
+            <button id="bgmModeBtn" type="button" class="mini-btn" title="切换连播模式（顺序 / 随机 / 单曲）">顺序</button>
+          </div>
+          <p class="hint">角色说话时会自动调低音量。</p>
+        </div>
+
+        <details class="card drawer-card" id="outfitDrawer" data-group="outfit">
+          <summary class="drawer-summary">
+            <span class="drawer-title">衣橱</span>
+            <span class="drawer-right">
+              <span id="currentOutfitBadge" class="drawer-current">未接入</span>
+              <span id="outfitCountBadge" class="card-meta">0</span>
+              <span class="drawer-chevron" aria-hidden="true">▾</span>
+            </span>
+          </summary>
+          <div class="drawer-body">
+            <label class="follow-row">跟随对话换装
+              <select id="followOutfit"><option value="off">关闭</option><option value="ask">仅建议</option><option value="auto">自动</option></select>
+            </label>
+            <p class="hint">例如「（你换上外套）」。开启后会把当前衣装名称随对话发送。切换会话时恢复手选衣装。</p>
+            <div class="wardrobe-controls">
+              <p id="modelHint" class="hint" hidden></p>
+          <div id="outfitGroupTabs" class="outfit-group-tabs" role="tablist" aria-label="服装分组"></div>
+              <div class="wardrobe-tools">
+                <div id="outfitView" role="group" aria-label="衣橱预览范围">
+                  <button type="button" data-view="full" aria-pressed="true" aria-controls="outfitBtns">全身</button>
+                  <button type="button" data-view="detail" aria-pressed="false" aria-controls="outfitBtns">近看</button>
+                </div>
+                <button type="button" id="quickOutfitBtn" title="换下一套">换下一套<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button>
+              </div>
+            </div>
+            <div class="grid-2" id="outfitBtns" role="group" aria-label="服装" data-view="full"></div>
+          </div>
+        </details>
+
+        <div class="card" data-group="camera">
+          <h3>画面距离</h3>
+          <div class="grid-3" id="camBtns">
+            <button class="opt-btn active" data-cam="bust">半身</button>
+            <button class="opt-btn" data-cam="closeup">近景</button>
+            <button class="opt-btn" data-cam="full">全身</button>
+          </div>
+          <p class="hint">滚轮缩放，拖动画面调整位置。</p>
+          <h3>姿态与视线</h3>
+          <div class="grid-2">
+            <button id="armsToggleBtn" class="opt-btn">双臂：自然垂手</button>
+            <button id="mouseToggleBtn" class="opt-btn active">眼神跟随：开</button>
+          </div>
+          <label class="check-line"><input type="checkbox" id="linkCues"> 随微旁白调整神态</label>
+        </div>
+
+        <details class="fold-row" id="manualPose" data-group="camera">
+          <summary>手动控制表情与动作</summary>
+          <div class="grid-2" id="exprBtns">
+            <button class="opt-btn active" data-expr="">默认待机</button>
+          </div>
+          <div class="grid-3" id="motionBtns" style="margin-top:6px;">
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- 长期记忆 -->
+    <section id="tab-memory" class="tab hidden">
+      <div class="panel-scroll">
+        <div class="memory-head">
+          <div id="archiveTabs" aria-label="查看记忆">
+            <button class="mini-btn active" data-kind="event">朋友日记</button>
+            <button class="mini-btn" data-kind="plan">我们的约定</button>
+            <button class="mini-btn" data-kind="together">相处默契</button>
+            <button class="mini-btn" data-kind="personal">关于我</button>
+          </div>
+          <div id="archiveWarning" role="status"></div>
+          <div id="archiveFilters" hidden>
+            <button data-kind="review" aria-controls="archiveReview">待核对</button>
+          </div>
+        </div>
+        <div id="archiveReview" hidden></div>
+        <div id="archiveList"></div>
+        <details id="currentProfile" class="card" hidden>
+          <summary>编辑自定义背景与查看旧版</summary>
+          <p class="hint">需要更正住处、身份或其他生活细节时再改。保存后从下一轮生效。日记里确认的变化会另外保留。</p>
+          <select id="profileVersions" aria-label="查看背景历史"></select>
+          <textarea id="profileText" rows="10" aria-label="朋友关系背景"></textarea>
+          <button id="profileSave" class="mini-btn">保存背景修改</button>
+          <span class="hint" id="profileReceipt" role="status"></span>
+        </details>
+        <div id="personalPanel" hidden>
+          <div class="card">
+            <h3>记下的喜好与习惯<span id="memCountBadge" class="card-meta"></span></h3>
+            <div class="mem-add-row">
+              <input id="memInput" type="text" maxlength="98" aria-label="想记住的事" placeholder="例如，我喜欢看科幻小说">
+              <button id="memAddBtn" class="mini-btn active">记住</button>
+            </div>
+            <p id="memTidyHint" class="hint">手动添加时，会用辅助模型整理。</p>
+            <div id="memList" class="mem-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置 -->
+    <section id="tab-settings" class="tab hidden">
+      <header id="prefHeader" hidden>
+        <button id="prefBack" aria-label="返回设置列表"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+        <h3 id="prefTitle"></h3>
+      </header>
+      <div class="panel-scroll">
+        <nav id="prefMenu" aria-label="设置分类">
+          <button data-pref="display" aria-controls="pref-display">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v13H4zM8 21h8m-4-4v4M7 13h5m3 0h2"/></svg>
+            <span>显示与字幕<small>字幕语言、顺序和字号</small></span>
+          </button>
+          <button data-pref="voice" aria-controls="pref-voice">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg>
+            <span>对话与语音<small>语音播放、微旁白和翻译同步</small></span>
+          </button>
+          <button data-pref="memory" aria-controls="pref-memory">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm-2 16a2 2 0 0 1 2-2h14M10 3v8l3-2 3 2V3"/></svg>
+            <span>记忆与存档<small>日记整理、仅存本地和个人偏好</small></span>
+          </button>
+          <button data-pref="models" aria-controls="pref-models">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18M8 5v6m8 2v6"/></svg>
+            <span>模型与服务<small>主对话、辅助模型、联网和语音服务</small></span>
+          </button>
+          <button data-pref="advanced" aria-controls="pref-advanced">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM3 3h18M8 10h8m-8 5h5"/></svg>
+            <span>高级设置<small>运行记录与开源许可</small></span>
+          </button>
+        </nav>
+        <section id="pref-display" class="pref-page" hidden>
+          <div class="field">
+            <label for="cfgSubLang">语言和顺序</label>
+            <select id="cfgSubLang">
+              <option value="zh">中文主行 + 日语副行</option>
+              <option value="zh_only">仅简体中文</option>
+              <option value="both">日文主行 + 中文副行</option>
+              <option value="ja">仅显示日语原文</option>
+              <option value="off">隐藏舞台字幕</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="cfgSubSize">字号</label>
+            <select id="cfgSubSize">
+              <option value="small">小</option>
+              <option value="standard">标准</option>
+              <option value="large">大</option>
+            </select>
+          </div>
+        </section>
+        <section id="pref-voice" class="pref-page" hidden>
+          <label class="switch-row">播放角色的声音<input type="checkbox" id="prefVoice"></label>
+          <label class="switch-row">微旁白<input type="checkbox" id="prefAside"></label>
+          <p class="hint">微旁白会在对白旁写下简短的神态和动作。</p>
+          <div class="field">
+            <label for="cfgSubSync">语音与译文</label>
+            <select id="cfgSubSync">
+              <option value="sync">同步优先 · 等首句中文</option>
+              <option value="brief">短暂等待 · 最多 1 秒</option>
+              <option value="instant">立即开口 · 译文稍后补齐</option>
+            </select>
+          </div>
+          <p class="hint" id="syncHint">同步优先最多等 12 秒。仅日语或隐藏字幕时直接播放。</p>
+        </section>
+        <section id="pref-memory" class="pref-page" hidden>
+          <fieldset id="archivePrefs" disabled>
+            <legend>保存会话时</legend>
+            <label class="switch-row">仅在本地保存原文<input id="localArchive" type="checkbox"></label>
+            <div class="field" id="writerField">
+              <label for="archiveWriter">日记模型（写作、取题和改稿）</label>
+              <select id="archiveWriter">
+                <option value="auto">跟随主对话</option>
+                <option value="primary">主对话模型</option>
+                <option value="aux">辅助模型</option>
+              </select>
+              <p id="writerName" class="hint"></p>
+            </div>
+            <p id="writerHint" class="hint"></p>
+          </fieldset>
+          <p class="hint" id="prefError" role="status"></p>
+          <h4>关于我</h4>
+          <label class="switch-row">手动添加时用辅助模型整理<input type="checkbox" id="memTidyCheck" checked></label>
+          <details class="fold-row">
+            <summary>管理个人记忆</summary>
+            <p class="hint">清空后仍会保留聊天、日记、约定与相处默契。</p>
+            <button id="memClearBtn" class="mini-btn danger">清空个人记忆</button>
+          </details>
+        </section>
+        <section id="pref-models" class="pref-page" hidden>
+          <h3 id="profileIdentity"></h3>
+          <p class="hint">文字对话只需主聊密钥。翻译默认共用主聊。服务会收到请求内容，可能计费。配音另填 Fish 密钥和声线 ID，保存后点「语音」开启。</p>
+          <details class="fold-row provider">
+            <summary>主对话<span id="dsStatus"></span></summary>
+            <div class="provider-fields">
+              <div class="field">
+              <label><span>API 密钥</span></label>
+              <input id="cfgDsKey" type="password" placeholder="已有密钥可留空" autocomplete="off">
+              </div>
+              <div class="field">
+              <label><span>服务地址</span></label>
+              <input id="cfgDsUrl" type="text" placeholder="https://api.deepseek.com">
+              </div>
+              <div class="field">
+              <label><span>模型名</span></label>
+              <input id="cfgDsModel" type="text" placeholder="deepseek-flash">
+              </div>
+              <div class="field">
+              <label><span>思考强度</span></label>
+              <select id="cfgDsThinking">
+              <option value="off">模型默认（不传思考参数）</option>
+              <option value="disabled">关闭思考（仅 DeepSeek 直连）</option>
+              <option value="low">轻度思考（响应最快）</option>
+              <option value="high">均衡思考（推荐，兼顾质量与速度）</option>
+              <option value="max">深度思考（最强推理，耗时稍长）</option>
+              </select>
+              </div>
+            </div>
+          </details>
+          <details class="fold-row provider">
+            <summary>翻译与记忆<span id="auxStatus"></span></summary>
+            <div class="provider-fields">
+              <label class="check-line">
+              <input type="checkbox" id="cfgAuxEnabled">
+              <span>启用辅助模型</span>
+              </label>
+              <div class="field">
+              <label><span>API 密钥</span></label>
+              <input id="cfgAuxKey" type="password" placeholder="已有密钥可留空" autocomplete="off">
+              </div>
+              <div class="field">
+              <label><span>服务地址</span></label>
+              <input id="cfgAuxUrl" type="text" placeholder="https://api.deepseek.com">
+              </div>
+              <div class="field">
+              <label><span>模型名</span></label>
+              <input id="cfgAuxModel" type="text" placeholder="deepseek-flash">
+              </div>
+              <div class="field">
+              <label><span>思考强度（翻译 / 记忆）</span></label>
+              <select id="cfgAuxThinking">
+              <option value="off">模型默认（不传思考参数）</option>
+              <option value="disabled">关闭思考（仅 DeepSeek 直连）</option>
+              <option value="low">轻度思考（响应最快）</option>
+              <option value="high">均衡思考（推荐，兼顾速度与译文质感）</option>
+              <option value="max">深度思考（最强语境琢磨，耗时稍长）</option>
+              </select>
+              </div>
+            </div>
+          </details>
+          <details class="fold-row provider">
+            <summary>联网与识图<span id="searchStatus"></span></summary>
+            <div class="provider-fields">
+              <div class="field">
+              <label for="cfgSearchMode">联网搜索</label>
+              <select id="cfgSearchMode">
+              <option value="manual">手动 · 搜一下或联网重答</option>
+              <option value="off">关闭联网搜索</option>
+              </select>
+              </div>
+              <div class="field">
+              <label for="cfgSearchKey">DeepSeek 官方 API Key（可选）</label>
+              <input id="cfgSearchKey" type="password" autocomplete="off" placeholder="留空保留，未单独配置时复用官方直连密钥">
+              </div>
+              <div class="field">
+              <label for="cfgVision">图片识别服务</label>
+              <select id="cfgVision">
+              <option value="primary">主对话模型直接看图</option>
+              <option value="deepseek">DeepSeek 看图后转述给主模型</option>
+              </select>
+              </div>
+              <p class="hint">只有「搜一下」和「联网重答」会将问题文字发给 DeepSeek 搜索。关闭搜索仍可识图。主模型直接接收本轮图片。选择 DeepSeek 转述时，主模型只收到图片描述。搜索与识图可能计费。</p>
+            </div>
+          </details>
+          <details class="fold-row provider">
+            <summary>语音合成 · Fish Audio<span id="fishStatus"></span></summary>
+            <div class="provider-fields">
+              <div class="field">
+              <label><span>API 密钥</span></label>
+              <input id="cfgFishKey" type="password" autocomplete="off" placeholder="无需修改可留空">
+              </div>
+              <div class="field">
+              <label><span>声线 ID</span></label>
+              <input id="cfgFishRef" type="text" placeholder="填写你有权使用的声线 ID">
+              <p class="hint">角色卡可预填声线 ID。使用前请确认账号可访问且有权使用，也可替换为自己的 ID。</p>
+              </div>
+              <div class="field">
+              <label><span>模型</span></label>
+              <input id="cfgFishModel" type="text" list="fishModels" placeholder="s3-pro-free">
+              <datalist id="fishModels"></datalist>
+              </div>
+            </div>
+          </details>
+          <details class="fold-row provider">
+            <summary>语音输入 · 硅基流动<span id="asrStatus"></span></summary>
+            <div class="provider-fields">
+              <div class="field">
+              <label><span>API 密钥</span></label>
+              <input id="cfgAsrKey" type="password" autocomplete="off" placeholder="无需修改可留空">
+              </div>
+            </div>
+          </details>
+        </section>
+        <section id="pref-advanced" class="pref-page" hidden>
+          <details id="licensePanel" class="fold-row">
+            <summary>关于 Amadeus Community · AGPLv3</summary>
+            <p class="hint">© Amadeus 及 Amadeus Community 贡献者。本版于 2026-12-15 修改了上游的日语回复规则。程序不提供担保，你可以按 GNU AGPL v3.0 使用、修改和再分发。随包提供源码、LICENSE.md 和 NOTICE.md。角色和第三方素材须另行核对权限。</p>
+            <pre id="licenseText" tabindex="0" aria-label="GNU AGPL v3.0 完整许可" style="white-space:pre-wrap;overflow:auto;max-height:34vh;font:12px/1.6 monospace">正在读取本地许可证…</pre>
+          </details>
+          <details id="archiveTrace" class="fold-row"><summary>本轮记忆</summary><div class="hint"></div></details>
+          <details class="fold-row" id="replyTiming">
+            <summary>回复耗时与切景</summary>
+            <div id="timingText" class="hint">发送消息后显示，只保留本次运行的最近一轮。</div>
+            <div id="sceneTrace" class="hint" hidden></div>
+          </details>
+        </section>
+      </div>
+      <p id="settingsFeedback" class="hint" role="status"></p>
+      <button id="saveSettingsBtn" class="opt-btn active" hidden>保存设置</button>
+    </section>
+  </aside>
+
+  <script src="audioTimeline.js"></script>
+  <script src="ambientAudio.js"></script>
+  <script src="miclib.js"></script>
+  <script src="stageCues.js"></script>
+  <script src="../main/stageBindings.js"></script>
+  <script src="live2d_stage.js"></script>
+  <script src="../main/asides.js"></script>
+  <script src="attachments.js"></script>
+  <script src="captions.js"></script>
+  <script src="speechSync.js"></script>
+  <script src="../main/sessionData.js"></script>
+  <script src="../main/storyTime.js"></script>
+  <script src="sessionStore.js"></script>
+  <script src="stageIntent.js"></script>
+  <script src="stageFollow.js"></script>
+  <script src="archive.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
