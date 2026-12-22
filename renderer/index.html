@@ -279,11 +279,31 @@
         </div>
 
         <details class="fold-row" id="manualPose" data-group="camera">
-          <summary>手动控制表情与动作</summary>
+          <summary>表情与动作</summary>
+          <label class="check-line"><input type="checkbox" id="parameterActing"> 使用参数联动表情和口型</label>
+          <div id="parameterPanel" hidden>
+            <p class="hint" id="axisHint"></p>
+            <div class="field">
+              <label for="stillFace">静态神态</label>
+              <select id="stillFace"></select>
+              <button class="opt-btn" id="showFace">定格查看</button>
+            </div>
+            <div class="field">
+              <label for="motionFace">动态反应</label>
+              <select id="motionFace"></select>
+              <div class="grid-2">
+                <button class="opt-btn" id="playFace">试演一次</button>
+                <button class="opt-btn" id="autoFace">恢复自动</button>
+              </div>
+            </div>
+            <p class="hint" id="faceHint" role="status">试演不发送消息。下一轮对话自动接管。</p>
+          </div>
+          <div id="legacyPanel">
           <div class="grid-2" id="exprBtns">
             <button class="opt-btn active" data-expr="">默认待机</button>
           </div>
           <div class="grid-3" id="motionBtns" style="margin-top:6px;">
+          </div>
           </div>
         </details>
       </div>
@@ -553,6 +573,9 @@
   <script src="miclib.js"></script>
   <script src="stageCues.js"></script>
   <script src="../main/stageBindings.js"></script>
+  <script src="facePresets.js"></script>
+  <script src="faceActing.js"></script>
+  <script src="speechShape.js"></script>
   <script src="live2d_stage.js"></script>
   <script src="../main/asides.js"></script>
   <script src="attachments.js"></script>

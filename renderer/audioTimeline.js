@@ -1,7 +1,7 @@
 'use strict';
 // 连续语音时间线：整批 mp3 base64 解码为 AudioBuffer 后统一排程（AudioBufferSourceNode），
 // 段间 40ms 交叉淡化无缝连播。一次 play() 即一个 speaking 会话：段间不回调、不归 neutral，
-// onStart(item, index) 在起播时触发，onDone(解码失败段数) 在自然播完时触发。clear 取消整批并 resolve(false)。
+// onStart(item, index, track) 在起播时触发，onDone(解码失败段数) 在自然播完时触发。clear 取消整批并 resolve(false)。
 // 无第三方依赖，Electron / Android WebView 通用；自动播放被拒时 play() reject，由调用方提示。
 (function (global) {
   const XFADE = 0.04; // 段间交叉淡化（30~50ms 区间取 40ms）
@@ -139,6 +139,11 @@
             s.pendingStart = null;
           }
 
+          // Prepare before starting the lead clock. Visual hints must never block voice playback.
+          if (o.prepareSpeech) for (const seg of playable) {
+            try { seg.sample = o.prepareSpeech(seg.item, seg.buf); }
+            catch { seg.sample = null; }
+          }
           // 统一排程：全部段一次排定，下一段在本段结束前 XFADE 处提前进入（淡化重叠）
           const tap = getTap(ctx);
           session.tap = tap;
@@ -162,7 +167,9 @@
             s.gains.push(gain);
             s.buffers.push(seg.buf);
             const delay = Math.max(0, (t - ctx.currentTime) * 1000);
-            s.timers.push(setTimeout(() => { if (!s.settled) onStart(seg.item, seg.index); }, delay));
+            const startAt = t;
+            const track = seg.sample ? () => s.settled ? null : seg.sample(ctx.currentTime - startAt) : null;
+            s.timers.push(setTimeout(() => { if (!s.settled) onStart(seg.item, seg.index, track); }, delay));
             if (o.onCaption) {
               for (const point of captionOffsets(seg.item.pages, seg.buf)) {
                 const ms = Math.max(0, (t + point.at - ctx.currentTime) * 1000);

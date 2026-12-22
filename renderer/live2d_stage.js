@@ -186,6 +186,7 @@ window.StageL2D = (() => {
     // 优先采用 characters/local.json 中定义的表情与动作映射
     const charL2d = opts.character?.live2d || {};
     state.bindings=charL2d;
+    if (opts.parameterActing) setParameterActing(true);
     state.lips={rate:1,gain:1,threshold:0.018,...charL2d.lip_sync};
     if (charL2d && charL2d.expressions && typeof charL2d.expressions === 'object') {
       state.emoExprMap = { ...DEFAULT_EMO_EXPR, ...charL2d.expressions };
@@ -257,6 +258,9 @@ window.StageL2D = (() => {
       baseY = sh * 0.46 + mh * baseScale * 0.252;
     }
 
+    // Keep the face in the close-up while zooming. The model origin is at half height.
+    const focus = mode === 'closeup' ? .32 : mode === 'full' ? .5 : .34;
+    baseY += (baseY - sh * focus) * (zoomFactor - 1);
     return {
       scale: baseScale * zoomFactor,
       x: sw * 0.5 + panX,
@@ -286,7 +290,7 @@ window.StageL2D = (() => {
       if (base && base.baseScale > 0) {
         state.zoomFactor = clamp(state.model.scale.x / base.baseScale, 0.45, 3.0);
         state.panX = state.model.x - base.baseX;
-        state.panY = state.model.y - base.baseY;
+        state.panY = state.model.y - computeCameraPose(state.camera,state.zoomFactor,0,0).baseY;
       }
     }
   }
@@ -454,8 +458,50 @@ window.StageL2D = (() => {
     state.model.motion(spec.group,spec.index,idle?1:3).catch(()=>{});
   }
 
+  // Numeric controls own only the bound axes. Never stack a baked face or a talk
+  // motion on them. A model without the extension continues using the old path.
+  function createActor() {
+    return window.FaceActing.create({...state.bindings?.performance, slots:state.slots});
+  }
+
+  function setParameterActing(enabled) {
+    if (Boolean(state.actor) === Boolean(enabled)) return;
+    state.manualFace = false;
+    state.pinned = false;
+    state.cue = state.recover = state.track = state.shape = null;
+    state.newTurnPending = false;
+    state.gate = state.mouth = 0;
+    setExpressionRaw(null);
+    state.exprOffset = zeroPoseMap();
+    state.actor = enabled ? createActor() : null;
+    if (state.speaking) applyEmotionTag(state.activeEmoTag);
+    else if (!enabled) playMotion(state.bindings?.idle_motion, {idle:true});
+  }
+
+  function previewParameter(id, code) {
+    if (!state.actor || state.speaking) return false;
+    state.cue = state.recover = null;
+    const now = performance.now();
+    state.pinned = Number.isInteger(id);
+    if (state.pinned) state.actor.still(id, now);
+    else {
+      const [face, tone] = String(code || 'neutral').split('__');
+      state.actor.start(face, tone, now);
+      // Let a manual reaction decay like a short text-only turn.
+      state.actor.end(now + 1200);
+    }
+    return true;
+  }
+
+  function prepareSpeech(item, buffer) {
+    if (!state.actor || !state.model) return null;
+    return window.SpeechShape.prepare(item, buffer, {
+      ...state.lips, readings:state.bindings.performance?.readings
+    });
+  }
+
   function applyEmotionTag(tag, opts = {}) {
-    if (state.linkCues && state.manualFace) return;
+    if (state.pinned || (state.linkCues && state.manualFace)) return;
     // 上一句的余韵只属于原表情，新台词预览时立即取消。
     state.recover = null;
     const nowMs = performance.now();
@@ -470,6 +516,11 @@ window.StageL2D = (() => {
       state.newTurnPending = false;
       state.turnStartExpr = undefined;
       state.activeEmoTag = key;
+    }
+
+    if (state.actor) {
+      state.actor.start(key, opts.tone || '', nowMs, opts);
+      return;
     }
 
     let expr = Object.prototype.hasOwnProperty.call(state.emoExprMap, key)
@@ -516,6 +567,13 @@ window.StageL2D = (() => {
   }
 
   function finishText(note) {
+    if (state.actor) {
+      if (!state.pinned) {
+        cueAside(note);
+        state.actor.end(performance.now());
+      }
+      return;
+    }
     if (!state.linkCues || state.manualFace) return;
     cueAside(note);
     state.recover = { startAt:performance.now() + 2800 };
@@ -523,6 +581,10 @@ window.StageL2D = (() => {
 
   function cancelCues(resetFace = false) {
     state.cue = null;
+    if (state.actor && resetFace && !state.pinned) {
+      state.activeEmoTag = 'neutral';
+      state.actor.start('neutral', '', performance.now());
+    }
     if (!state.linkCues) return;
     state.pendingBlinkAt = 0;
     if (resetFace && !state.manualFace) {
@@ -537,6 +599,19 @@ window.StageL2D = (() => {
     const wasSpeaking = state.speaking;
     const continuing = wasSpeaking || Boolean(opts.continuation);
     state.speaking = !!on;
+    if (state.actor) {
+      state.track = on ? opts.track : null;
+      state.shape = state.track?.() || null;
+      state.voiceTone = state.shape?.tone || opts.tone || '';
+      state.betweenClips = !on && !!opts.more;
+      if (on) {
+        applyEmotionTag(emotionTag || 'neutral', {tone:state.voiceTone, continuation:continuing});
+      } else if (!opts.more && !state.pinned) {
+        state.actor.end(performance.now());
+        state.gate = state.mouth = 0;
+      }
+      return;
+    }
     if (on) {
       state.recover = null;
       state.betweenClips = false;
@@ -623,13 +698,13 @@ window.StageL2D = (() => {
     }
 
     // 鼠标平滑跟随
-    const follow = state.linkCues ? Math.exp(-Math.max(0, nowMs - state.pointerAt - 1200) / 1350) : 1;
+    const follow = state.linkCues || state.actor ? Math.exp(-Math.max(0, nowMs - state.pointerAt - 1200) / 1350) : 1;
     const tx = state.mouseEnabled ? state.ptrTargetX * follow : 0;
     const ty = state.mouseEnabled ? state.ptrTargetY * follow : 0;
     const alpha = 1.0 - Math.exp(-15.0 * dtSec);
     state.ptrSmoothX += (tx - state.ptrSmoothX) * alpha;
     state.ptrSmoothY += (ty - state.ptrSmoothY) * alpha;
-    const head = state.linkCues ? 1 - Math.exp(-7 * dtSec) : 1;
+    const head = state.linkCues || state.actor ? 1 - Math.exp(-7 * dtSec) : 1;
     state.headX += (state.ptrSmoothX - state.headX) * head;
     state.headY += (state.ptrSmoothY - state.headY) * head;
 
@@ -668,11 +743,19 @@ window.StageL2D = (() => {
     let targetTalkGain = 0;
     if (state.speaking) {
       const t = nowMs / 1000;
-      const flap = 0.58 - 0.48 * Math.abs(Math.sin(t * 10.5 * state.lips.rate));
+      if (state.actor && state.track) {
+        state.shape = state.track();
+        if (!state.pinned && state.shape?.voiced && state.voiceTone !== state.shape.tone) {
+          state.voiceTone = state.shape.tone;
+          state.actor.start(state.activeEmoTag, state.voiceTone, nowMs, {continuation:true});
+        }
+      }
+      const flap = state.shape?.open ?? (0.58 - 0.48 * Math.abs(Math.sin(t * 10.5 * state.lips.rate)));
       let gate = state.gate;
       if (typeof state.mouthLevelFn === 'function') {
         const lvl = state.mouthLevelFn();
-        const targetGate = lvl === null ? 1 : (lvl > state.lips.threshold ? 1 : 0);
+        const targetGate = state.shape && !state.shape.voiced ? 0
+          : lvl === null ? 1 : (lvl > state.lips.threshold ? 1 : 0);
         const gk = 1 - Math.exp(-(targetGate > gate ? 18 : 7) * dtSec);
         state.gate += (targetGate - state.gate) * gk;
         gate = state.gate;
@@ -693,7 +776,7 @@ window.StageL2D = (() => {
       setExpressionRaw(null);
     }
 
-    if (state.model && state.model.internalModel) {
+    if (!state.actor && state.model && state.model.internalModel) {
       const mm = state.model.internalModel.motionManager;
       if (mm && mm.isFinished()) {
         if (state.speaking && nowMs - state.lastMotionAt >= 2600) {
@@ -726,6 +809,15 @@ window.StageL2D = (() => {
     }
 
     const core = window.StageBindings.bind(newModel.internalModel.coreModel,state.bindings);
+    state.axes = core.available();
+    if (state.slots !== core.slots) {
+      state.slots = core.slots;
+      state.pinned = false;
+      if (state.actor) {
+        state.actor = createActor();
+        if (state.speaking) state.actor.start(state.activeEmoTag, state.voiceTone, performance.now());
+      }
+    }
     state.activeOneShotUntil=0;
     state.lastMotionIdx=null;
     state.lastMotionAt=-Infinity;
@@ -815,6 +907,44 @@ window.StageL2D = (() => {
         }
       }
 
+      if (state.actor) {
+        const {values, locked, skipBlink} = state.actor.sample(nowMs);
+        // Absolute destinations prevent drift even when the SDK reuses the last frame.
+        if (!locked) {
+          const follow = state.mouseBlend * (state.speaking ? .2 : .45);
+          values.ParamEyeBallX += state.ptrSmoothX * follow;
+          values.ParamEyeBallY += state.ptrSmoothY * follow * .72;
+          values.ParamAngleX += state.headX * follow * 6;
+          values.ParamAngleY += state.headY * follow * 4;
+          if (state.cue) {
+            const pose = window.StageCues.sample(state.cue.kind, nowMs - state.cue.at);
+            if (!pose) state.cue = null;
+            else {
+              values.ParamAngleY += pose.pitch;
+              const kind = state.cue.kind;
+              if (kind === 'down') values.ParamEyeBallY += (-.32 - values.ParamEyeBallY) * pose.look;
+              if (kind === 'away') {
+                state.cue.side ??= values.ParamEyeBallX < -.04 ? -1 : 1;
+                values.ParamEyeBallX += (.4 * state.cue.side - values.ParamEyeBallX) * pose.look;
+              }
+              if (kind === 'back') {
+                values.ParamEyeBallX *= 1 - pose.look;
+                values.ParamEyeBallY *= 1 - pose.look;
+              }
+            }
+          }
+        }
+        const blink = skipBlink ? 1 : computeBlinkMul(nowMs);
+        values.ParamEyeLOpen *= blink;
+        values.ParamEyeROpen *= blink;
+        values.ParamArmPose = state.renderedArmPose;
+        if (state.speaking && !locked) {
+          window.FaceActing.lips(values, state.shape, state.mouth, state.gate * state.lips.gain);
+        }
+        for (const [name,value] of Object.entries(values)) core.setParameterValueById(name,value);
+        return;
+      }
+
       // Blend once, after the motion and pointer offsets. No extra expression or arm change.
       let eyeX = core.getParameterValueById('ParamEyeBallX') + dEx;
       let eyeY = core.getParameterValueById('ParamEyeBallY') + dEy;
@@ -865,7 +995,7 @@ window.StageL2D = (() => {
     state.app.stage.addChild(newModel);
     state.camTween = null;
     applyCameraImmediate();
-    playMotion(state.bindings.idle_motion,{idle:true});
+    if (!state.actor) playMotion(state.bindings.idle_motion,{idle:true});
     if (state.activeExpr) setExpressionRaw(state.activeExpr);
     return true;
   }
@@ -923,6 +1053,7 @@ window.StageL2D = (() => {
     setCamera,
     setArms,
     setMouseEnabled,
+    setParameterActing, previewParameter, prepareSpeech,
     setExpressionRaw,
     playMotion,
     applyEmotionTag,
@@ -946,6 +1077,10 @@ window.StageL2D = (() => {
       state.recover = null;
     },
     onNewUserTurn: () => {
+      if (state.pinned) {
+        state.pinned = false;
+        state.actor.start('neutral', '', performance.now());
+      }
       state.cue = null;
       state.manualFace = false;
       state.betweenClips = false;
@@ -967,6 +1102,9 @@ window.StageL2D = (() => {
       armsCrossed: state.armsCrossed,
       activeExpr: state.activeExpr,
       activeEmoTag: state.activeEmoTag,
+      parameterActing: Boolean(state.actor),
+      axes: state.axes || [],
+      slots: state.slots || 39,
       cue: state.cue?.kind || '',
       lastMotionIdx: state.lastMotionIdx,
       recoverPending: Boolean(state.recover && !state.recover.done),

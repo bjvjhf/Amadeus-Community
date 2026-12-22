@@ -23,87 +23,13 @@ function playbackError(err) {
 }
 function bind(fn) { send = fn; }
 
-// Fish Audio S3 Pro / S2 / Drama 3 原生 [方括号] 自然语言情感控制映射（自然人味 · 声线平衡版）
-// 原则：
-// 1. 去掉压死语速和能量的 quiet / flat / restrained，也避开拔高变声的 cheerful / shouting / protesting；
-// 2. 严禁写入 breathy / sighing / nervous 等气声词，防止句首重喘噪音；
-// 3. 每种情绪保留中度自然口语修饰，让情绪层次连贯鲜活的同时稳守原参考声纹。
-const FISH_EMOTION_TAG = {
-  shy: '[slightly shy, defensive]',
-  tsundere: '[slightly shy, defensive]',
-  blush: '[embarrassed, warm]',
-  flustered: '[flustered, embarrassed]',
-  soft_blush: '[warm, affectionate]',
-  smile: '[warm smile]',
-  nod: '[warm, natural]',
-  happy: '[genuinely happy, warm]',
-  joy: '[genuinely happy, warm]',
-  wink: '[playfully teasing]',
-  smug: '[confident, teasing]',
-  angry: '[firm, controlled]',
-  unhappy: '[slightly annoyed, conversational]',
-  sad: '[gentle, slightly sad]',
-  surprise: '[surprised, natural]',
-  puzzled: '[curious]',
-  thinking: '[thoughtful]',
-  serious: '[earnest, clear]',
-  serious_speaking: '[earnest, clear]',
-  closed: '[calm, warm]',
-};
-
-function sanitizeForSpeech(text) {
-  return String(text || '')
-    // 兜底剔除任何残余的 [EMO ...] 或截断的 O xxx] 标签，绝不送进 TTS
-    .replace(/(?:\[\s*EMO\s*[:=]?\s*|(?:^|(?<=[\s。！？…、」』）)]))(?:EM)?O\s+)[a-zA-Z_-]+\s*\]/gi, ' ')
-    // Keep literal brackets out of the control channel. Only the tags added below are instructions.
-    .replace(/\[/g, '［').replace(/\]/g, '］')
-    // 去掉句首连续省略号/破折号（Fish Audio 遇到句首「……っ、」或「……」容易生成长喘气空拍）
-    .replace(/^[\s…・—―.。、]+/, '')
-    // 把超长省略号压成自然短停顿，避免 TTS 拖出诡异换气停顿
-    .replace(/[…]{2,}/g, '、')
-    .replace(/…/g, '、')
-    .replace(/、{2,}/g, '、')
-    .replace(/^、+/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function supportsBracketTags(model) {
-  return /^(?:s[23]|drama-?3)/i.test(String(model || '').trim());
-}
-
-function isS3Model(model) {
-  return /^s3/i.test(String(model || '').trim());
-}
-
-function decorateTextForFish(text, emotion, model) {
-  const clean = sanitizeForSpeech(text);
-  if (!clean || /^[\s。、！？…・—―,.!?「」『』（）()]+$/.test(clean)) return '';
-  // 仅对 Fish S3 / S2 / Drama 3 系列启用 [方括号] 自然语言情感标签（避免老 S1 模型误读）
-  if (!supportsBracketTags(model)) return clean;
-  const key = String(emotion || 'neutral').toLowerCase();
-  const tag = Object.hasOwn(FISH_EMOTION_TAG, key) && FISH_EMOTION_TAG[key];
-  if (!tag) return clean;
-  return `${tag} ${clean}`;
-}
+const {renderSpeech, isS3Model, decorateTextForFish, supportsBracketTags} = require('./speechPlan');
 
 function finishPlayed(decodeFailures = 0) {
   if (!playedResolve) return;
   const p = playedResolve; playedResolve = null;
   clearTimeout(p.timer);
   p.resolve({ hadAudio: p.started, decodeFailures });
-}
-
-function renderSpeech(item, model) {
-  const { text, emotion, parts } = item;
-  // Models without the auditioned S3 controls retain their existing request shape and tags.
-  if (!isS3Model(model) || !parts?.some(p => p.tone)) return decorateTextForFish(text, emotion, model);
-  return parts.map(part => {
-    const cue = delivery.direction(emotion, part.tone);
-    if (!cue) return decorateTextForFish(part.text, emotion, model);
-    const spoken = decorateTextForFish(part.text, 'neutral', model);
-    return spoken ? cue + ' ' + spoken : '';
-  }).filter(Boolean).join(' ');
 }
 
 function notifyPlayed(payload) {
@@ -211,7 +137,7 @@ async function synthesizeAll(batch, my, signal, onFirst) {
         const b64 = await synthesize(batch[i], signal);
         if (b64) {
           const { id, text, emotion } = batch[i];
-          const item = { id, text, emotion, b64, segment: i };
+          const item = { id, text, emotion, b64, segment: i, beats: delivery.stageParts(batch[i]) };
           if (i === 0 && onFirst && !out[1]) onFirst(item);
           else out[i] = item;
         }
@@ -304,7 +230,7 @@ async function pump() {
   let ready = null;
   try {
     const b64 = await synthesize(item, sig);
-    if (b64) ready = { id: item.id, text: item.text, emotion: item.emotion, b64 };
+    if (b64) ready = { id: item.id, text: item.text, emotion: item.emotion, b64, beats: delivery.stageParts(item) };
   } catch (err) {
     if (my === epoch && !sig.aborted) send && send('tts:error', { id: item.id, message: playbackError(err) });
   }

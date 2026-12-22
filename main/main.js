@@ -108,7 +108,7 @@ const STYLE_RULES = [
 
   '- 相手の入力の括弧（……）内は実際の動作・表情・様子、外は相手自身が口にした言葉。誘いはまだ提案なので、到着の描写があるまで先回りして移動しない。',
   '- 表情タグを自然に使って感情を表現すること（読み上げない）。形式: [EMO <種類>]',
-  '  preset候補: neutral, thinking, smile, happy, shy, blush, flustered, soft_blush, angry, sad, surprise, unhappy, serious_speaking, nod, smug, wink, closed',
+  '  preset候補: neutral, thinking, smile, happy, joy, shy, tsundere, blush, flustered, soft_blush, angry, sad, surprise, puzzled, unhappy, serious, serious_speaking, nod, smug, wink, closed',
 
   ...delivery.rules,
   '  例: そうだね、[EMO thinking] 少し考えてみるよ。',
@@ -140,21 +140,8 @@ const LANGUAGE_LOCK = [
   '- 感情が動く返答には必ず 1〜3 個の [EMO <種類>] タグを含めること（会話が何ターン続いても絶対に省略しない）。',
 ].join('\n');
 
-// 兼容标准 [EMO xxx] 与流式/代理偶发截断的 O xxx] / EMO xxx] 变体，绝不漏标签、绝不念入语音
-const EMO_RE = /(?:\[\s*EMO\s*[:=]?\s*|(?:^|(?<=[\s。！？…、」』）)]))(?:EM)?O\s+)([a-zA-Z_-]+)\s*\]/gi;
 const splitAsides = require('./asides');
-
-function normalizeEmoTags(text) {
-  return String(text || '').replace(EMO_RE, (_m, tag) => `[EMO ${String(tag || '').trim().toLowerCase()}]`);
-}
-
-function stripEmo(text) {
-  return String(text || '')
-    .replace(EMO_RE, '')
-    .replace(/[ \t]{2,}/g, ' ')
-    .replace(/\n{2,}/g, '\n')
-    .trim();
-}
+const {EMO_RE, stripEmo, normalizeEmoTags, buildTtsItems} = require('./speechPlan');
 
 // 字幕、翻译与配音按同一规则分离台词和旁白。
 // 当关闭微旁白时保留正文括注/公式，开启时也豁免半角学术公式/英文括号（如 f(x)、(p < 0.05)）
@@ -165,86 +152,6 @@ function splitStageAsides(rawFull, extractAside = true) {
   // Keep stage directions bracketed in future context, even if the provider forgot the brackets.
   const normalizedFull = extractAside ? spoken.normalized : spoken.spokenRaw;
   return { ...spoken, normalizedFull, asideJa, cues: extractAside ? spoken.cues : [] };
-}
-
-function splitSentences(text) {
-  const cleanText = String(text || '').replace(/\r?\n+/g, ' ').replace(/[ \t]{2,}/g, ' ').trim();
-  if (!cleanText) return [];
-  const parts = [];
-  let buf = '';
-  const chars = [...cleanText];
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    buf += ch;
-    // 仅在真正句末标点（。！？）处切分，绝不在省略号「……」中间硬切导致 Fish Audio 莫名喘气/停顿
-    if ('。！？'.includes(ch)) {
-      while (i + 1 < chars.length && '」』）)…！？!?'.includes(chars[i + 1])) {
-        buf += chars[++i];
-      }
-      if (buf.trim().length >= 16) {
-        // Preserve an explicit pause or word boundary when adjacent sentences merge again.
-        parts.push(buf);
-        buf = '';
-      }
-    }
-  }
-  if (buf.trim()) parts.push(buf);
-  const out = [];
-  for (const p of parts) {
-    // 过滤纯标点/空白碎片，避免送给 Fish Audio 产生空喘气
-    if (/^[\s。、！？…・—―,.!?「」『』（）()]+$/.test(p)) continue;
-    if (p.length <= 95) { out.push(p); continue; }
-    // Keep composed kana, variation selectors and emoji in the same synthesis request.
-    const graphemes = new Intl.Segmenter('ja', { granularity: 'grapheme' });
-    let chunk = '';
-    for (const { segment } of graphemes.segment(p)) {
-      if (chunk && chunk.length + segment.length > 85) {
-        if (chunk.trim()) out.push(chunk);
-        chunk = '';
-      }
-      chunk += segment;
-    }
-    if (chunk.trim()) out.push(chunk);
-  }
-  return out;
-}
-
-function buildTtsItems(full) {
-  const matches = [...String(full || '').matchAll(EMO_RE)];
-  const firstTag = matches.length ? matches[0][1].toLowerCase() : null;
-  const items = [];
-  let emotion = 'neutral';
-  let buf = '';
-  let seenFirstTag = false;
-  const flush = () => {
-    const cleaned = stripEmo(buf);
-    if (!cleaned) { buf = ''; return; }
-    // 开头在首个 [EMO] 之前的引子（遵守 STYLE_RULES「首个句读前不放标签」）直接继承首个情绪，避免一开口先面瘫再突变
-    const segEmotion = (!seenFirstTag && firstTag && items.length === 0 && cleaned.length <= 60) ? firstTag : emotion;
-    for (const s of splitSentences(cleaned)) items.push({ text: s, emotion: segEmotion });
-    buf = '';
-  };
-  let last = 0;
-  for (const m of matches) {
-    buf += full.slice(last, m.index);
-    last = m.index + m[0].length;
-    flush();
-    seenFirstTag = true;
-    emotion = m[1].toLowerCase();
-  }
-  buf += full.slice(last);
-  flush();
-  // 合并相邻且同情绪的连续句（总长不超过 110 字），让同情绪台词一口气连贯合成，减少句间冷启动断层；不同情绪之间仍切分以配合 Live2D 切表情
-  const merged = [];
-  for (const it of items.filter((i) => i.text.trim())) {
-    const prev = merged[merged.length - 1];
-    if (prev && prev.emotion === it.emotion && (prev.text.length + it.text.length) <= 110) {
-      prev.text = prev.text + it.text;
-    } else {
-      merged.push({ ...it });
-    }
-  }
-  return merged;
 }
 
 function timeBlock() {
@@ -749,7 +656,7 @@ app.whenReady().then(async () => {
       emit('chat:done', { notice, full: normalizedFull, text: clean, asideJa, emotion: finalEmotion, firstEmotion, pages, steps,
         languageRetries, rewriteAttempted, sceneTag: sceneRule ? draft.tag : undefined,
         sceneNormalized: Boolean(sceneRule && draft.normalized),
-        items: items.map(({ text, emotion }) => ({ text, emotion })), willSpeak });
+        items: items.map(it => ({ text: it.text, emotion: it.emotion, beats: delivery.stageParts(it) })), willSpeak });
       // 生成阶段完成后立即解绑 chatAbortCtrl，避免续发/切会话/停音误杀已完成回复的后台翻译
       if (chatAbortCtrl === ac) chatAbortCtrl = null;
 

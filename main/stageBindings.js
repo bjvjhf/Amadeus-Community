@@ -5,7 +5,24 @@
   if(typeof module==='object' && module.exports) module.exports=api;
   else window.StageBindings=api;
 })(function(){
+  // Extended axes are optional. Cubism can fabricate indices for absent names, so use
+  // the physical parameter inventory where available and never detect axes by writing.
+  const selects={
+    ParamBrowStyle:[0,3],ParamMouthStyle:[0,8],ParamCStance:[0,19],ParamCHead:[0,19],
+    ParamCLip:[0,25],ParamCLid:[0,25],ParamCGaze:[0,21],ParamCBrow:[0,27]
+  };
+  const alternatives={
+    ParamBrowLAngle:'ParamBrowAngleL',ParamBrowRAngle:'ParamBrowAngleR',
+    ParamMouthForm:'ParamLipCorners',ParamLipRound:'ParamLipVowel',ParamIrisSize:'ParamIrisRadius'
+  };
+  const extra={
+    ...selects,ParamCIncline:[0,1],ParamEyeHappy:[0,1],
+    ParamBrowLY:[-1,1],ParamBrowRY:[-1,1],ParamBrowLAngle:[-1,1],ParamBrowRAngle:[-1,1],
+    ParamEyeLSmile:[0,1],ParamEyeRSmile:[0,1],ParamIrisSize:[-1,1],ParamCheek:[0,1],
+    ParamMouthForm:[-1,1],ParamLipWidth:[-1,1],ParamLipRound:[-1,1]
+  };
   const spans={
+    ...extra,
     ParamAngleX:[-30,30],ParamAngleY:[-30,30],ParamAngleZ:[-30,30],
     ParamBodyAngleX:[-10,10],ParamBodyAngleY:[-10,10],ParamBodyAngleZ:[-10,10],
     ParamEyeBallX:[-1,1],ParamEyeBallY:[-1,1],ParamEyeLOpen:[0,1],ParamEyeROpen:[0,1],
@@ -26,7 +43,10 @@
     if(!object(map)||Object.keys(map).some(k=>!Object.hasOwn(spans,k)))
       throw Error('请检查 live2d.parameters 中的标准参数名');
     const result=new Map(),seen=new Set();
+    const explicit=new Set(Object.values(map).map(v=>typeof v==='string'?v:v?.id));
     for(const [name,[lo,hi]] of Object.entries(spans)){
+      // An old card may already use one of the new IDs for a different control.
+      if(Object.hasOwn(extra,name)&&!Object.hasOwn(map,name)&&explicit.has(name))continue;
       // The two-pose arm control is an opt-in convention, not a Cubism requirement.
       const item=Object.hasOwn(map,name)?map[name]:name==='ParamArmPose'?null:name;
       if(item===null) continue;
@@ -44,6 +64,21 @@
     if(Object.values(config.motions).some(v=>!motion(v))||
         (config.idle_motion!=null&&!motion(config.idle_motion)))
       throw Error('请检查动作组、从 0 开始的动作索引和可选时长');
+    if(config.performance!==undefined){
+      const o=config.performance;
+      const ranges={pitch:[-15,15],motion:[0,2],gaze:[0,2],cheek:[0,2]};
+      if(!object(o)||Object.keys(o).some(k=>!['readings','slots'].includes(k)&&!Object.hasOwn(ranges,k)))
+        throw Error('请检查 live2d.performance 设置');
+      if(o.slots!==undefined&&![39,28].includes(o.slots))
+        throw Error('神态编号表请选 39 或 28');
+      for(const [key,[lo,hi]] of Object.entries(ranges)){
+        if(o[key]!==undefined&&(!Number.isFinite(o[key])||o[key]<lo||o[key]>hi))
+          throw Error('神态参数超出范围 '+key);
+      }
+      if(o.readings!==undefined&&(!object(o.readings)||Object.keys(o.readings).length>256||
+        Object.entries(o.readings).some(([k,v])=>!validName(k)||typeof v!=='string'||!/^[ぁ-ゖァ-ヺー]{1,80}$/u.test(v))))
+        throw Error('请给 live2d.performance.readings 填写词语和对应的日语假名');
+    }
     if(config.lip_sync!==undefined){
       const o=config.lip_sync;
       if(!object(o)||Object.keys(o).some(k=>!['gain','threshold','rate'].includes(k)))
@@ -56,7 +91,27 @@
   }
   function bind(core,config){
     const map=axes(config);
+    const raw=core._model?.parameters ?? core.getModel?.()?.parameters;
+    const ids=raw?.ids ? Array.from(raw.ids,String) : null;
+    const reserved=new Set(Array.from(map.values(),a=>a.id));
+    for(const [name,axis] of map){
+      const explicit=Object.hasOwn(config.parameters||{},name);
+      const alt=alternatives[name];
+      if(ids && !ids.includes(axis.id) && !explicit && alt && ids.includes(alt) && !reserved.has(alt))
+        axis.id=alt;
+      const i=ids?.indexOf(axis.id);
+      if(ids ? i<0 : Object.hasOwn(extra,name)&&!explicit){
+        map.delete(name);
+        continue;
+      }
+      if(Object.hasOwn(selects,name) && ids){
+        axis.limit=raw.maximumValues?.[i];
+      }
+    }
+    const banked=['Stance','Head','Lid','Lip','Gaze','Brow','Incline'].every(k=>map.has('ParamC'+k));
     return {
+      available(){return Array.from(map.keys());},
+      slots:config.performance?.slots ?? (banked ? 28 : 39),
       getParameterValueById(name){
         const a=map.get(name);
         if(!a)return 0;
@@ -67,7 +122,12 @@
         const a=map.get(name);
         if(!a||!Number.isFinite(value))return;
         const t=Math.max(0,Math.min(1,(value-a.lo)/(a.hi-a.lo)));
-        core.setParameterValueById(a.id,a.min+t*(a.max-a.min));
+        let output=a.min+t*(a.max-a.min);
+        if(Object.hasOwn(selects,name)){
+          output=Math.round(output);
+          if(Number.isFinite(a.limit))output=Math.min(a.limit,output);
+        }
+        core.setParameterValueById(a.id,output);
       }
     };
   }

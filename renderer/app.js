@@ -101,10 +101,13 @@
       activeCaption.index = index;
       refreshSpokenCaption();
     },
-    onStart(item, index) {
+    prepareSpeech: (item, buffer) => window.StageL2D.prepareSpeech(item, buffer),
+    onStart(item, index, track) {
       setStatus('speaking', '角色说话中');
       const meta = replyMeta.get(speakingReply);
-      window.StageL2D.setSpeaking(true, item.emotion || 'neutral', { continuation: Boolean(meta?.started) });
+      window.StageL2D.setSpeaking(true, item.emotion || 'neutral', {
+        continuation: Boolean(meta?.started), track, tone:item.beats?.[0]?.tone
+      });
       if (meta) {
         meta.started = true;
         sync.mark(meta, 'start');
@@ -540,6 +543,7 @@
     try {
       if (!(await window.StageL2D.loadOutfit(outfitKey))) return false;
       appState.outfit = window.StageL2D.getState().outfit;
+      refreshActingPanel();
       updateOutfitButtons();
       updateStageMeta();
       if ($('outfitBtns').offsetWidth) $('outfitBtns').querySelector('.active')?.scrollIntoView({block:'nearest'});
@@ -1523,6 +1527,7 @@
       const targetEmo = String(emotion || 'neutral').toLowerCase();
       const awaitingVoice = Boolean(willSpeak && appState.voiceEnabled);
       meta.finalEmotion = targetEmo;
+      meta.finalTone = items?.at(-1)?.beats?.at(-1)?.tone || '';
       meta.pages = pages || [];
       meta.steps = steps || [];
       meta.notesJa = cleanAside.split(/\s*／\s*/);
@@ -1531,11 +1536,11 @@
       setSubtitle(text, '', cleanAside, meta.msgObj);
       if (awaitingVoice) {
         const initial = items?.[0]?.emotion || firstEmotion || targetEmo;
-        if (!previewOnly || lastStreamedEmo !== initial) {
-          window.StageL2D.applyEmotionTag(initial, { preview: true, skipMotion: true, autoArms: false });
+        if (!previewOnly || lastStreamedEmo !== initial || items?.[0]?.beats?.[0]?.tone) {
+          window.StageL2D.applyEmotionTag(initial, { preview: true, skipMotion: true, autoArms: false, tone:items?.[0]?.beats?.[0]?.tone });
         }
-      } else if (streamedEmoCount === 0 || previewOnly || targetEmo !== lastStreamedEmo) {
-        window.StageL2D.applyEmotionTag(targetEmo, { allowNeutralMotion: true });
+      } else if (streamedEmoCount === 0 || previewOnly || targetEmo !== lastStreamedEmo || meta.finalTone) {
+        window.StageL2D.applyEmotionTag(targetEmo, { allowNeutralMotion: true, tone:meta.finalTone });
       }
       speakingReply = awaitingVoice ? replyId : 0;
       if (!awaitingVoice) window.StageL2D.finishText(meta.notesJa.length === 1 ? cleanAside : '');
@@ -1647,7 +1652,7 @@
         const lastMeta = replyMeta.get(payload.replyId);
         if (lastMeta && lastMeta.pendingPreviewCommit && lastMeta.sessionId === appState.currentSessionId) {
           lastMeta.pendingPreviewCommit = false;
-          window.StageL2D.applyEmotionTag(lastMeta.finalEmotion || 'neutral', { allowNeutralMotion: true });
+          window.StageL2D.applyEmotionTag(lastMeta.finalEmotion || 'neutral', { allowNeutralMotion: true, tone:lastMeta.finalTone });
           window.StageL2D.finishText(lastMeta.notesJa.length === 1 ? lastMeta.notesJa[0] : '');
         }
       }
@@ -1873,6 +1878,29 @@
       !appState.voiceEnabled ? '文字对话已配置' : configured ? '对话与配音已配置' : '请填写配音密钥和声线 ID');
   }
 
+  function refreshActingPanel() {
+    const {parameterActing, axes, slots} = window.StageL2D.getState();
+    if ($('stillFace').options.length !== slots) {
+      $('stillFace').replaceChildren();
+      $('motionFace').replaceChildren();
+      const {faces, routes} = window.FacePresets.profile(slots);
+      for (const face of faces) {
+        $('stillFace').append(new Option(String(face.id).padStart(2, '0') + ' · ' + face.name, face.id));
+      }
+      for (const [tag, [id]] of Object.entries(routes)) {
+        $('motionFace').append(new Option(faces[id].name + ' · ' + tag, tag));
+      }
+      $('motionFace').value = 'joy';
+    }
+    $('armsToggleBtn').disabled = !axes.includes('ParamArmPose');
+    $('legacyPanel').hidden = parameterActing;
+    $('parameterPanel').hidden = !parameterActing;
+    const controls = [['MouthOpenY','张口'],['MouthForm','嘴角'],['LipWidth','唇宽'],['LipRound','圆唇'],
+      ['BrowLY','左眉'],['BrowRY','右眉'],['IrisSize','瞳孔'],['Cheek','脸红']];
+    const available = controls.filter(([name]) => axes.includes('Param' + name)).map(([,label]) => label);
+    $('axisHint').textContent = available.length ? '当前绑定了' + available.join('、') + '。' : '请检查模型参数绑定。';
+  }
+
   function renderSettings(s) {
     if(currentSession())archive.refresh();
     appState.settings = s;
@@ -1929,6 +1957,7 @@
     appState.stageAside = !(s.ui && s.ui.stage_aside === false);
     $('prefVoice').checked = appState.voiceEnabled;
     $('prefAside').checked = appState.stageAside;
+    $('parameterActing').checked = s.ui.parameter_acting === true;
     $('linkCues').checked = s.ui.link_cues === true;
     window.StageL2D.setLinkCues($('linkCues').checked);
     if ($('asideToggleBtn')) {
@@ -2203,6 +2232,20 @@
       window.StageL2D.setLinkCues($('linkCues').checked);
       saveUiPatch({ link_cues:$('linkCues').checked });
     };
+    $('parameterActing').onchange = () => {
+      const enabled = $('parameterActing').checked;
+      window.StageL2D.setParameterActing(enabled);
+      refreshActingPanel();
+      saveUiPatch({parameter_acting:enabled});
+    };
+    function preview(id, code) {
+      const ok = window.StageL2D.previewParameter(id, code);
+      $('faceHint').textContent = !ok ? '请等这句播放完再预览。' : Number.isInteger(id)
+        ? '已定格。点击恢复自动，或直接开始下一轮。' : '下一轮会跟随对话。';
+    }
+    $('showFace').onclick = () => preview(Number($('stillFace').value));
+    $('playFace').onclick = () => preview(null, $('motionFace').value);
+    $('autoFace').onclick = () => preview(null, 'neutral');
     $('exprBtns').onclick = event => {
       const button=event.target.closest('[data-expr]');
       if(!button)return;
@@ -2410,6 +2453,7 @@
             outfit: modelKeys.includes(appState.outfit) ? appState.outfit :
               (modelKeys.includes(character.live2d.default_outfit) ? character.live2d.default_outfit : modelKeys[0]),
             camera: appState.camera,
+            parameterActing: $('parameterActing').checked,
             getMouthLevel: () => timeline.getLevel(),
             onArmsChange: syncArmsUi,
           });
@@ -2428,7 +2472,7 @@
         $('manualPose').hidden=true;
         $('l2d').hidden=true;
       } else {
-        $('armsToggleBtn').disabled=!character.live2d.parameters?.ParamArmPose;
+        refreshActingPanel();
         for (const [kind,values] of [['expr',character.live2d.expressions],['motion',character.live2d.motions]]) {
           for (const [tag,value] of Object.entries(values||{})) {
             if (kind==='expr' ? typeof value!=='string'||!value : !window.StageBindings.motion(value)) continue;

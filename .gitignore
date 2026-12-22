@@ -86,6 +86,7 @@
 !/docs/CHARACTER.md
 !/docs/LIVE2D.md
 !/docs/PIPELINE.md
+!/docs/PERFORMANCE.md
 !/scripts/
 /scripts/*
 !/scripts/*.cjs

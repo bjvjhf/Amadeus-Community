@@ -58,6 +58,7 @@ const DEFAULTS = {
     voice_enabled: false,
     stage_aside: true,
     link_cues: false,
+    parameter_acting: false,
     follow_scene: 'off',
     follow_outfit: 'off',
     ai_tidy_memory: false,

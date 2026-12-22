@@ -14,7 +14,7 @@
 - 主进程 [main.js](../main/main.js) 建立窗口并验证 IPC 来源。[preload.js](../main/preload.js) 提供有限调用接口。页面关闭 Node 集成，禁止跳转与开新窗口。外部模型文本不应获得系统执行权限。
 - [config.js](../main/config.js) 在窗口建立前绑定按角色 ID 分开的资料目录。密钥只在用户输入时传入主进程，设置读取返回是否已配置。写设置排队执行，避免两个异步写互相覆盖。更换服务站点需要重填密钥。
 - [llm.js](../main/llm.js) 发送 Chat Completions 请求。[sse.js](../main/sse.js) 按事件解码，连接断开且无终止标记时报告失败。固定前缀按人物与示例、自定义背景、风格、长期记忆、梗概和近期历史拼接，动态资料、场景、时间、微旁白和语言锁靠后。
-- [dialogue.js](../main/dialogue.js) 与 [delivery.js](../main/delivery.js) 处理分句、动作与情绪。[tts.js](../main/tts.js) 合成台词，[audioTimeline.js](../renderer/audioTimeline.js) 解码和播放，[speechSync.js](../renderer/speechSync.js) 协调字幕。回复 ID、语音代次和批次 ID 用于识别迟到结果。缺少声线时可继续文字聊天。
+- [dialogue.js](../main/dialogue.js) 与 [delivery.js](../main/delivery.js) 处理动作与情绪。[speechPlan.js](../main/speechPlan.js) 负责分句和语音提示。[tts.js](../main/tts.js) 合成台词，[audioTimeline.js](../renderer/audioTimeline.js) 解码和播放，[speechSync.js](../renderer/speechSync.js) 协调字幕。回复 ID、语音代次和批次 ID 用于识别迟到结果。缺少声线时可继续文字聊天。
 - [sessionStore.js](../renderer/sessionStore.js) 使用角色独立的浏览器存储，[sessionBackup.js](../main/sessionBackup.js) 维护可读副本和手动导出。[memories.js](../main/memories.js) 单独保存个人条目。日记、约定与修改记录由 [episodeStore.js](../main/episodeStore.js) 管理。[recall.js](../main/recall.js) 用本地词组和原文线索查找候选，[memoryBudget.js](../main/memoryBudget.js) 限制回传量。没有预装的回忆向量库或关系档案。
 - 询问具体星期的安排时，优先检查该日待办约定。存在多个可用候选时请求澄清，跳过已取消、已暂停、失效或未确认条目。只输入星期不构成询问。存档设置不影响已经单独保存的约定。
 
@@ -26,7 +26,9 @@
 
 ## 不同角色如何共用一套舞台
 
-[情绪识别](../main/emotion.js)在缺少明确标签时提供候选。台词的情绪标签由[舞台](../renderer/live2d_stage.js)归一化并查人设卡，映射到表情名和动作组。语音按音频时间线起播，音频电平只决定是否停顿，开合节奏在模型更新前写入。纯文字时也能切换表情。卡片里填模型自己的参数名与取值上下限，[共享适配模块](../main/stageBindings.js)负责换算。详见[换角色和 Zipzi 接入说明](LIVE2D.md)。
+[情绪识别](../main/emotion.js)在缺少明确标签时提供候选。主进程按同一段台词生成配音提示和临时舞台信息。字幕与历史只保留基础标签，完整的合成提示留在主进程。播放侧根据已解码的语音和片段边界估算口型与变调位置，电平只用于停顿。纯文字时也能切换神态。
+
+[舞台](../renderer/live2d_stage.js)默认按角色卡使用表情文件和动作组。开启参数联动后，[编号表](../renderer/facePresets.js)和[控制器](../renderer/faceActing.js)负责眉眼、头肩和短反应，[假名口型](../renderer/speechShape.js)给出张合、宽度和圆唇目标。[参数绑定](../main/stageBindings.js)将数值换算到自备模型。详见[配置示例与复测](PERFORMANCE.md)。
 
 日记、偏好、相处方式和约定共用同一套处理代码。新 ID 首次使用时从空资料开始，回忆检索只针对该 ID 已有的记录。随包不含任何人的日记、用户画像、记忆索引、向量库或已发生的故事。
 

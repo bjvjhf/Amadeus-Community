@@ -18,7 +18,7 @@ if(process.argv.includes('return'))fs.unlinkSync(fixture);
 const profile=path.join(base,'AmadeusCommunity','profiles',switching?'id-other':'id-'+template.id);
 const calls=[], errors=[];
 const sample='今天读了星图手册。我们聊聊图书馆的北斗七星插图吧。';
-const answer='へえ、[EMO smile] 星図を読んだんだね。';
+const answer='へえ、[EMO smile__warm] 星図を読んだんだね。';
 const zh='原来你读了星图呀。';
 const diary='今天，对方说读了星图手册。我们聊到图书馆，我说想看北斗七星的插图。';
 const token=require('node:crypto').randomUUID();
@@ -41,6 +41,8 @@ net.fetch=async(url,options)=>{
   const body=JSON.parse(options.body);
   if(dest.pathname.endsWith('/tts')){
     calls.push('tts');
+    if(!body.text.startsWith('[warm] ') || body.text.includes('__') || body.prosody?.speed!==1.06 ||
+      options.headers.Model!=='s3-pro-free' || body.language!=='ja')errors.push('S3 acting plan');
     if(body.reference_id!==template.voice.reference_id||dest.hostname!=='api.fish.audio'||/EMO/.test(body.text))errors.push('speech input');
     return new Response(wav(),{headers:{'content-type':'audio/wav'}});
   }
@@ -196,10 +198,14 @@ async function run(win){
   const later=new Promise(resolve=>wc.once('did-finish-load',resolve));
   wc.reload();await later;
   await until(()=>js("document.getElementById('modelHint')?.hidden===false"),'reload');
+  assert.ok(await js("document.getElementById('manualPose').hidden && !document.getElementById('parameterActing').checked"));
+  await js("window.toneChecks=[]; amadeus2.onTtsBatch(({items})=>window.toneChecks.push(items[0]?.beats?.[0]?.tone)); void 0;");
   await js("window.played=0;amadeus2.onTtsStart(()=>window.played++);window.MicLib.startCapture=async()=>({stop:async()=>({peak:.2,buf:new Uint8Array(3200)})});document.getElementById('micBtn').click()");
   await wait(100);
   await js("document.getElementById('micBtn').click()");
   await until(()=>js('window.played===1'),'audio playback');
+  assert.equal(await js('window.toneChecks[0]'),'warm');
+  assert.equal(await js("JSON.stringify("+records+").includes('__warm')"),false);
   await until(()=>js(records+'[0]?.messages[1]?.zh==='+JSON.stringify(zh)),'translation');
   assert.ok(['asr','chat','translation','tts'].every(x=>calls.includes(x)));
   await js("document.querySelector('#settingsBtn').click();document.querySelector('[data-pref=memory]').click()");
