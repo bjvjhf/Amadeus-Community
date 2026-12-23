@@ -1,15 +1,16 @@
 {
   "name": "amadeus-community",
   "productName": "Amadeus Community",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "license": "AGPL-3.0-only",
   "description": "可接入自有 Live2D 的双语桌面对话与本地记忆应用",
   "private": true,
   "main": "main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test scripts/core.test.cjs scripts/performance.test.cjs && node scripts/desktop.cjs",
+    "test": "node --test scripts/core.test.cjs scripts/performance.test.cjs scripts/rig.test.cjs && node scripts/desktop.cjs",
     "performance": "node scripts/performance.cjs",
+    "rig": "node scripts/rig.cjs",
     "check:model": "node scripts/check-model.cjs",
     "doctor": "node scripts/doctor.cjs",
     "character": "node scripts/create-card.cjs"

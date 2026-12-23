@@ -601,3 +601,6 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 .badge-own { font-size: 11px; color: #8cb8e8; }
 .badge-missing { font-size: 11px; color: var(--warn); }
 .check-line { display: flex; align-items: center; gap: 8px; font-size: 12.5px; cursor: pointer; color: #d6cec5; }
+#rigIds { margin: 8px 0 12px; min-width: 0; }
+#rigIds summary { cursor: pointer; font-size: 13px; }
+#rigMapping { display: block; width: 100%; box-sizing: border-box; resize: vertical; font: 12px/1.45 Consolas, monospace; }

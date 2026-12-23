@@ -183,7 +183,7 @@ window.StageL2D = (() => {
     state.mouthLevelFn = opts.getMouthLevel || null;
     state.onArmsChange = typeof opts.onArmsChange === 'function' ? opts.onArmsChange : null;
 
-    // 优先采用 characters/local.json 中定义的表情与动作映射
+    // 优先采用当前角色的 Live2D 配置中定义的表情与动作映射
     const charL2d = opts.character?.live2d || {};
     state.bindings=charL2d;
     if (opts.parameterActing) setParameterActing(true);
@@ -1088,6 +1088,10 @@ window.StageL2D = (() => {
       state.newTurnPending = true;
       state.turnStartExpr = state.activeExpr;
       state.recover = null;
+    },
+    inspectRig() {
+      const model = state.model?.internalModel?.coreModel;
+      return model ? window.RigPlan.inspect(window.StageBindings.bind(model,state.bindings),state.bindings.performance) : null;
     },
     getState: () => ({
       outfit: state.outfit,

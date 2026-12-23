@@ -12,7 +12,7 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 let config;
 try { config = require('./config'); }
 catch {
-  dialog.showErrorBox('Amadeus Community','无法安全打开角色卡或资料目录。请退出并运行 npm run doctor 检查配置。');
+  dialog.showErrorBox('Amadeus Community','无法安全打开人设、配置或资料目录。请退出并运行 npm run doctor 检查配置。');
   app.exit(1);
   return;
 }
@@ -182,8 +182,8 @@ function buildMessages(history, { scene, lighting, outfit, recap, explicitMemory
 
   const roomContext = scenes.getContextJa(scene);
   const lightContext = scenes.getLightingContextJa(scene, lighting);
-  const wardrobe = card.live2d?.outfits || {};
-  const clothing = typeof outfit === 'string' && Object.hasOwn(wardrobe, outfit) && Object.hasOwn(card.live2d.models || {}, outfit)
+  const wardrobe = config.live2d?.outfits || {};
+  const clothing = typeof outfit === 'string' && Object.hasOwn(wardrobe, outfit) && Object.hasOwn(config.live2d.models || {}, outfit)
     ? wardrobe[outfit]?.short : '';
   const roomHeading = sceneRule ? '【今回の動作前の場所】' : '【現在の場所】';
   const sceneText = [roomContext ? roomHeading + roomContext : '', lightContext,
@@ -323,7 +323,7 @@ app.whenReady().then(async () => {
   });
   handle('history:export', (_ev, raw, mode) => sessionBackup.saveCopy(win, raw, mode));
   handle('app:paths', () => {
-    const modelInfo = require('./modelFiles').inspect(APP_ROOT,loadCharacter().live2d);
+    const modelInfo = require('./modelFiles').inspect(APP_ROOT,config.live2d);
     const audioDir = testing ? path.join(app.getPath('userData'),'audio') : path.join(APP_ROOT, 'assets', 'audio');
     const audioCatalog = { ambient: {}, bgm: [] };
     const AUDIO_EXT = /\.(mp3|ogg|wav|m4a|flac)$/i;
@@ -364,7 +364,7 @@ app.whenReady().then(async () => {
 
   handle('character:get', () => {
     const c = loadCharacter();
-    return { id: c.id, name: c.name, greeting: c.greeting, greetingZh: c.greetingZh, live2d: c.live2d };
+    return { id: c.id, name: c.name, greeting: c.greeting, greetingZh: c.greetingZh, live2d: config.live2d };
   });
 
   handle('settings:get', () => config.getSafePublic());

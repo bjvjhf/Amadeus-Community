@@ -283,6 +283,13 @@
           <label class="check-line"><input type="checkbox" id="parameterActing"> 使用参数联动表情和口型</label>
           <div id="parameterPanel" hidden>
             <p class="hint" id="axisHint"></p>
+            <button type="button" class="opt-btn" id="checkRig">检查模型绑定</button>
+            <p class="hint" id="rigReport" role="status" hidden></p>
+            <details id="rigIds" hidden>
+              <summary>查看本模型的参数映射</summary>
+              <p class="hint">导出独立表情和动作时，可将下方内容用作此模型的 live2d.parameters 值。null 表示跳过。换装后请重新检查。</p>
+              <textarea id="rigMapping" aria-label="当前模型参数映射" readonly rows="6" spellcheck="false"></textarea>
+            </details>
             <div class="field">
               <label for="stillFace">静态神态</label>
               <select id="stillFace"></select>
@@ -530,7 +537,7 @@
               <div class="field">
               <label><span>声线 ID</span></label>
               <input id="cfgFishRef" type="text" placeholder="填写你有权使用的声线 ID">
-              <p class="hint">角色卡可预填声线 ID。使用前请确认账号可访问且有权使用，也可替换为自己的 ID。</p>
+              <p class="hint">配音文档可预填声线 ID，这里保存的设置优先。请使用已获授权的声线。</p>
               </div>
               <div class="field">
               <label><span>模型</span></label>
@@ -575,6 +582,7 @@
   <script src="../main/stageBindings.js"></script>
   <script src="facePresets.js"></script>
   <script src="faceActing.js"></script>
+  <script src="rigPlan.js"></script>
   <script src="speechShape.js"></script>
   <script src="live2d_stage.js"></script>
   <script src="../main/asides.js"></script>

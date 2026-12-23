@@ -89,6 +89,19 @@
       }
     }
   }
+  function convert(name,axis,value){
+    const t=Math.max(0,Math.min(1,(value-axis.lo)/(axis.hi-axis.lo)));
+    let output=axis.min+t*(axis.max-axis.min);
+    if(Object.hasOwn(selects,name)){
+      output=Math.round(output);
+      if(Number.isFinite(axis.limit))output=Math.min(axis.limit,output);
+    }
+    return output;
+  }
+  // The modelling tools and the renderer share this conversion, including reversed axes.
+  function specification(config={}){
+    return Array.from(axes(config),([name,a])=>({name,...a,step:Object.hasOwn(selects,name)||name==='ParamCIncline'}));
+  }
   function bind(core,config){
     const map=axes(config);
     const raw=core._model?.parameters ?? core.getModel?.()?.parameters;
@@ -111,6 +124,29 @@
     const banked=['Stance','Head','Lid','Lip','Gaze','Brow','Incline'].every(k=>map.has('ParamC'+k));
     return {
       available(){return Array.from(map.keys());},
+      // Explicit bindings for offline players, which cannot resolve aliases at run time.
+      mapping(names){
+        const explicit={...config.parameters};
+        for(const name of names){
+          const a=map.get(name);
+          if(!a)explicit[name]=null;
+          else if(a.id!==name && !Object.hasOwn(explicit,name))explicit[name]=a.id;
+        }
+        return explicit;
+      },
+      // Project without writing to Cubism. Do not invent physical axes on legacy wrappers.
+      project(values){
+        if(!ids)return null;
+        const output=[];
+        for(const [name,a] of map){
+          if(!Number.isFinite(values[name]))continue;
+          const i=ids.indexOf(a.id);
+          const lower=raw.minimumValues?.[i] ?? -Infinity;
+          const upper=raw.maximumValues?.[i] ?? Infinity;
+          output.push([a.id,Math.fround(Math.min(upper,Math.max(lower,convert(name,a,values[name]))))]);
+        }
+        return output;
+      },
       slots:config.performance?.slots ?? (banked ? 28 : 39),
       getParameterValueById(name){
         const a=map.get(name);
@@ -121,15 +157,9 @@
       setParameterValueById(name,value){
         const a=map.get(name);
         if(!a||!Number.isFinite(value))return;
-        const t=Math.max(0,Math.min(1,(value-a.lo)/(a.hi-a.lo)));
-        let output=a.min+t*(a.max-a.min);
-        if(Object.hasOwn(selects,name)){
-          output=Math.round(output);
-          if(Number.isFinite(a.limit))output=Math.min(a.limit,output);
-        }
-        core.setParameterValueById(a.id,output);
+        core.setParameterValueById(a.id,convert(name,a,value));
       }
     };
   }
-  return {bind,motion,validate};
+  return {bind,motion,validate,specification,convert};
 });

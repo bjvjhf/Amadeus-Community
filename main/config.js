@@ -7,7 +7,7 @@ const { writeJsonAtomic } = require('./jsonFile');
 
 // Keep browser storage, backups, settings and API calls in one independent profile.
 const testing = app.commandLine.hasSwitch('community-test');
-const active = require('./characterReader').read(testing ?
+const {card:active, live2d, voice} = require('./characterReader').read(testing ?
   path.join(app.getPath('appData'),'sample-card.json') : undefined);
 let profile = app.getPath('appData');
 for (const segment of ['AmadeusCommunity','profiles','id-'+active.id]) {
@@ -41,7 +41,7 @@ const DEFAULTS = {
     url: 'https://api.fish.audio/v1/tts',
     api_key: '',
     model: 's3-pro-free',
-    reference_id: active.voice?.reference_id || '',
+    reference_id: voice?.reference_id || '',
   },
   asr: {
     base_url: 'https://api.siliconflow.cn/v1',
@@ -271,4 +271,4 @@ async function saveOne(patch) {
   return getSafePublic();
 }
 
-module.exports = { active, testing, initialize, load, save, getSafePublic, settingsPath, checkFishModel, searchKey };
+module.exports = { active, live2d, testing, initialize, load, save, getSafePublic, settingsPath, checkFishModel, searchKey };

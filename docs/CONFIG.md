@@ -16,7 +16,7 @@
 
 - 提示找不到 `package.json`，切到同时包含 `main`、`renderer` 和 `package-lock.json` 的目录。若 PowerShell 禁用脚本，使用 `npm.cmd`。
 - `npm ci` 已完成但启动提示缺少 Electron 时，单独运行 `node node_modules/electron/install.js`。若下载中断，检查当前网络到软件包仓库及发行文件服务器的可用性。只有你信任备用镜像时才使用下方临时设置，保留安装器的校验，不更改应用的对话地址。关闭当前 PowerShell 后设置失效。
-- `doctor` 提示卡片错误时，确认 `characters/local.json` 是 UTF-8 JSON，ID 与模板不同。自定义卡损坏时应用停止启动，避免意外使用别人的资料。先备份，再照[模板](CHARACTER.md)修复。
+- `doctor` 报配置错误时，先看提示中的文件名。`live2d.md` 和 `voice.md` 各保留一个 JSON 代码块。若提示人设卡有误，确认 `characters/local.json` 是 UTF-8 JSON，ID 与模板不同。自定义卡损坏时应用停止启动，避免意外使用别人的资料。先备份，再照[模板](CHARACTER.md)修复。
 - 文字无回应时，先确认已点「保存设置」。401 或 403 优先查密钥、账号权限，404 查基础路径与模型名，429 查频率或余额。服务拒绝额外参数时把思考强度设为「模型默认」。切换服务站点要重填对应 Key。
 
 ```powershell
@@ -30,7 +30,7 @@ npm.cmd run doctor
 按需申请，三个平台各用自己的账号和密钥。只用文字和字幕就准备第一项。请在官网查看当前服务范围、可用模型与费用，密钥直接粘贴进桌面端的密码框，不要写进人设卡、聊天、截图或仓库。
 
 1. **DeepSeek 负责主聊、翻译和整理。** 登录 [DeepSeek 开放平台的 API Keys 页面](https://platform.deepseek.com/api_keys)，创建一把新密钥。打开应用的「设置 → 模型与服务 → 主对话」，填入密钥，保留官方地址和模型。先发一句短消息。需要自动提炼偏好和会话梗概时，展开「翻译与记忆」，启用辅助模型，再填一次自己的 DeepSeek Key，也可以用同一账号的另一把 Key。两栏均使用 `https://api.deepseek.com` 和 `deepseek-flash`。关闭辅助时普通翻译仍会跟随主对话。日记默认跟随主对话，主动点记录、预览或发送存档指令时才开始整理。详见 [DeepSeek 首次调用](https://api-docs.deepseek.com/)。
-2. **Fish Audio 负责把日语台词读出来。** 登录 [Fish 开发者控制台](https://fish.audio/app/developers/get-started/)，选择 **Get your API key**，已有账号也可以去 [API Keys](https://fish.audio/app/api-keys)。把自己的密钥填入「语音合成 · Fish Audio」。[随包卡](../characters/template.json)的 `voice.reference_id` 会预填到「声线 ID」。这个 ID 指向服务上的音色，能否使用取决于账号权限、音色状态和授权。若无法访问或无权使用，替换成自己有权使用的 Fish 语音模型 ID，填写 ID 本身，不粘贴网页地址。保留 `s3-pro-free` 或选择账号支持的型号，保存后开启语音播放。出现 402 先看 API 额度，403 查访问权限，404 核对声线。见 [Fish 快速入门](https://docs.fish.audio/developer-guide/getting-started/quickstart)及 [TTS 参数](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech)。
+2. **Fish Audio 负责把日语台词读出来。** 登录 [Fish 开发者控制台](https://fish.audio/app/developers/get-started/)，选择 **Get your API key**，已有账号也可以去 [API Keys](https://fish.audio/app/api-keys)。把自己的密钥填入「语音合成 · Fish Audio」。[配音文档](../config/voice.md)的 `voice.reference_id` 会预填到「声线 ID」。这个 ID 指向服务上的音色，能否使用取决于账号权限、音色状态和授权。若无法访问或无权使用，替换成自己有权使用的 Fish 语音模型 ID，填写 ID 本身，不粘贴网页地址。保留 `s3-pro-free` 或选择账号支持的型号，保存后开启语音播放。出现 402 先看 API 额度，403 查访问权限，404 核对声线。见 [Fish 快速入门](https://docs.fish.audio/developer-guide/getting-started/quickstart)及 [TTS 参数](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech)。
 3. **硅基流动负责把麦克风录音转成文字。** 登录 [硅基流动 API 密钥页](https://cloud.siliconflow.cn/account/ak)，点「新建 API 密钥」，复制新密钥，粘贴到「语音输入 · 硅基流动」并保存。在 Windows 隐私设置里允许桌面应用使用麦克风。程序通过 `https://api.siliconflow.cn/v1/audio/transcriptions` 调用 `FunAudioLLM/SenseVoiceSmall`。详见[平台入门](https://docs.siliconflow.cn/docs/userguide/quickstart)和[转写接口](https://docs.siliconflow.cn/docs/api/audio-transcriptions-post)。
 
 **先分别验收。** 先打字看双语字幕，再开配音听日语，最后点麦克风说一句话并结束录音。这样可以区分主聊、合成和转写故障。首次在新 ID 下需要重新配置服务。若密钥已经保存，密码框会清空，检查「已配置」状态即可。

@@ -12,6 +12,7 @@
 ```
 
 - 主进程 [main.js](../main/main.js) 建立窗口并验证 IPC 来源。[preload.js](../main/preload.js) 提供有限调用接口。页面关闭 Node 集成，禁止跳转与开新窗口。外部模型文本不应获得系统执行权限。
+- [角色读取](../main/characterReader.js)分别读取[人设](../characters/template.json)、[舞台](../config/live2d.md)和[声线](../config/voice.md)。Markdown 只解析唯一的 JSON 代码块。旧版自定义卡沿用原有配置。主聊使用文字设定和示例，按需另取当前衣装名。声线和动作参数不写进提示词。
 - [config.js](../main/config.js) 在窗口建立前绑定按角色 ID 分开的资料目录。密钥只在用户输入时传入主进程，设置读取返回是否已配置。写设置排队执行，避免两个异步写互相覆盖。更换服务站点需要重填密钥。
 - [llm.js](../main/llm.js) 发送 Chat Completions 请求。[sse.js](../main/sse.js) 按事件解码，连接断开且无终止标记时报告失败。固定前缀按人物与示例、自定义背景、风格、长期记忆、梗概和近期历史拼接，动态资料、场景、时间、微旁白和语言锁靠后。
 - [dialogue.js](../main/dialogue.js) 与 [delivery.js](../main/delivery.js) 处理动作与情绪。[speechPlan.js](../main/speechPlan.js) 负责分句和语音提示。[tts.js](../main/tts.js) 合成台词，[audioTimeline.js](../renderer/audioTimeline.js) 解码和播放，[speechSync.js](../renderer/speechSync.js) 协调字幕。回复 ID、语音代次和批次 ID 用于识别迟到结果。缺少声线时可继续文字聊天。
@@ -28,7 +29,7 @@
 
 [情绪识别](../main/emotion.js)在缺少明确标签时提供候选。主进程按同一段台词生成配音提示和临时舞台信息。字幕与历史只保留基础标签，完整的合成提示留在主进程。播放侧根据已解码的语音和片段边界估算口型与变调位置，电平只用于停顿。纯文字时也能切换神态。
 
-[舞台](../renderer/live2d_stage.js)默认按角色卡使用表情文件和动作组。开启参数联动后，[编号表](../renderer/facePresets.js)和[控制器](../renderer/faceActing.js)负责眉眼、头肩和短反应，[假名口型](../renderer/speechShape.js)给出张合、宽度和圆唇目标。[参数绑定](../main/stageBindings.js)将数值换算到自备模型。详见[配置示例与复测](PERFORMANCE.md)。
+[舞台](../renderer/live2d_stage.js)默认按舞台配置使用表情文件和动作组。开启参数联动后，[编号表](../renderer/facePresets.js)和[控制器](../renderer/faceActing.js)负责眉眼、头肩和短反应，[假名口型](../renderer/speechShape.js)给出张合、宽度和圆唇目标。[参数绑定](../main/stageBindings.js)将数值换算到自备模型。详见[配置示例与复测](PERFORMANCE.md)。
 
 日记、偏好、相处方式和约定共用同一套处理代码。新 ID 首次使用时从空资料开始，回忆检索只针对该 ID 已有的记录。随包不含任何人的日记、用户画像、记忆索引、向量库或已发生的故事。
 
@@ -41,5 +42,7 @@
 环境音自行放入 `assets/audio/`，如 `rain.ogg`、`waves.mp3`、`indoor_night.wav`。背景音乐放 `assets/audio/bgm/`。重启后点环境页的声音选项。浏览器解码能力因格式而异。语音与录音可分别压低背景音。角色模型是另一种可选输入，见 [LIVE2D.md](LIVE2D.md)。
 
 ## 验证范围
+
+[离线建模工具](../scripts/rig.cjs)与[模型绑定检查](../renderer/rigPlan.js)共用舞台控制器和参数映射。导出的动作曲线从中性状态进入反应，随后回正。测量现有绑定时只读取实际参数列表，不写入模型。
 
 `npm test` 先用 Node 通过模拟模型检查不同的嘴部参数、静音、表情、跨组动作和第 0 号动作，再检查卡片、空记忆、来源、回忆歧义、场景与异常响应，再启动四个独立 Electron 进程。测试使用随机临时凭据、模拟服务和合成音频，在项目内临时目录保存资料，走设置表单、录音按钮、译文、音频播放回执、日记收录、重启和角色切换。测试以静音方式运行，默认不加载用户模型。它无法验证线上调用费用、真实音色、现场录音质量或自备模型的绑定。

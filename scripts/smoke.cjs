@@ -10,9 +10,11 @@ app.setPath('appData',base);
 const switching=process.argv.includes('switch');
 const restart=process.argv.includes('restart')||process.argv.includes('return');
 const template=require('../characters/template.json');
+const {voice}=require('../main/characterReader').readTemplate();
+const selectedVoice=voice.reference_id;
 const fixture=path.join(base,'sample-card.json');
 if(switching){
-  fs.writeFileSync(fixture,JSON.stringify({...template,id:'other',voice:undefined,name:'遥',persona:'あなたは遥です。',examples:[],greeting:'やあ。',greetingZh:'嗨。'}));
+  fs.writeFileSync(fixture,JSON.stringify({...template,id:'other',name:'遥',persona:'あなたは遥です。',examples:[],greeting:'やあ。',greetingZh:'嗨。'}));
 }
 if(process.argv.includes('return'))fs.unlinkSync(fixture);
 const profile=path.join(base,'AmadeusCommunity','profiles',switching?'id-other':'id-'+template.id);
@@ -43,10 +45,13 @@ net.fetch=async(url,options)=>{
     calls.push('tts');
     if(!body.text.startsWith('[warm] ') || body.text.includes('__') || body.prosody?.speed!==1.06 ||
       options.headers.Model!=='s3-pro-free' || body.language!=='ja')errors.push('S3 acting plan');
-    if(body.reference_id!==template.voice.reference_id||dest.hostname!=='api.fish.audio'||/EMO/.test(body.text))errors.push('speech input');
+    if(body.reference_id!==selectedVoice||dest.hostname!=='api.fish.audio'||/EMO/.test(body.text))errors.push('speech input');
     return new Response(wav(),{headers:{'content-type':'audio/wav'}});
   }
   if(!dest.pathname.endsWith('/chat/completions'))throw Error('Unexpected URL');
+  const prompt=JSON.stringify(body.messages);
+  if((selectedVoice&&prompt.includes(selectedVoice))||prompt.includes('ParamArmPose')||
+      prompt.includes('expression_offsets')||prompt.includes('reference_id'))errors.push('configuration in prompt');
   if(!body.stream){
     if(dest.origin!=='https://api.deepseek.com'||body.model!=='deepseek-flash'||
        body.response_format?.type!=='json_object'||body.thinking?.type!=='disabled')errors.push('diary route');
@@ -159,7 +164,7 @@ async function run(win){
     return;
   }
   const safe=await js(api+'.getSettings()');
-  assert.equal(safe.fish.reference_id,switching?'':template.voice.reference_id);
+  assert.ok(safe.fish.reference_id===(switching?'':selectedVoice),'independent voice reference');
   assert.equal(safe.ui.voice_enabled,false);
   for(const engine of [safe.deepseek,safe.aux_llm]){
     assert.equal(engine.base_url,'https://api.deepseek.com');

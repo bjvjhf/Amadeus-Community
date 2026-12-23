@@ -3,7 +3,8 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const fs=require('node:fs');
-const {read,validate}=require('../main/characterReader');
+const {read,readTemplate,validateCard,validateStage,parseDocument}=require('../main/characterReader');
+const bundled=readTemplate();
 const base=require('../characters/template.json');
 const recall=require('../main/recall');
 const scene=require('../main/sceneReply');
@@ -21,47 +22,101 @@ function temporary(fn){
 }
 test('custom cards cannot silently reuse the sample profile',()=>temporary(dir=>{
   const file=path.join(dir,'card.json');
-  assert.deepEqual(read(file),base);
+  assert.deepEqual(read(file),bundled);
+  assert.deepEqual(bundled.card,base);
+  assert.deepEqual(Object.keys(base),['id','name','persona','examples','greeting','greetingZh']);
+  assert.ok(bundled.voice.reference_id);
   for(const id of ['../x','User',base.id,'',null]){
     fs.writeFileSync(file,JSON.stringify({...base,id}));
     assert.throws(()=>read(file));
   }
-  assert.throws(()=>validate({...base,persona:''}));
-  assert.deepEqual(base.live2d.models,{});
-  assert.equal(new Set(Object.values(base.live2d.expressions).filter(Boolean)).size,13);
-  assert.equal(base.live2d.idle_motion,0);
-  assert.equal(base.live2d.motions.nod,1);
-  assert.equal(base.live2d.motions.flustered,8);
-  assert.ok(base.live2d.skip_blink.includes(base.live2d.expressions.happy));
+  assert.throws(()=>validateCard({...base,persona:''}));
+  assert.deepEqual(bundled.live2d.models,{});
+  assert.equal(new Set(Object.values(bundled.live2d.expressions).filter(Boolean)).size,13);
+  assert.equal(bundled.live2d.idle_motion,0);
+  assert.equal(bundled.live2d.motions.nod,1);
+  assert.equal(bundled.live2d.motions.flustered,8);
+  assert.ok(bundled.live2d.skip_blink.includes(bundled.live2d.expressions.happy));
 }));
 test('new characters start neutral and explicit template copies keep their dialogue',()=>temporary(dir=>{
   const {spawnSync}=require('node:child_process');
-  for(const sub of ['main','scripts','characters'])fs.mkdirSync(path.join(dir,sub));
-  for(const name of ['main/characterReader.js','main/stageBindings.js','scripts/create-card.cjs','characters/template.json'])
+  for(const sub of ['main','scripts','characters','config'])fs.mkdirSync(path.join(dir,sub));
+  for(const name of ['main/characterReader.js','main/stageBindings.js','scripts/create-card.cjs','characters/template.json','config/live2d.md','config/voice.md'])
     fs.copyFileSync(path.resolve(__dirname,'..',name),path.join(dir,name));
   const reader=require(path.join(dir,'main','characterReader.js'));
   assert.deepEqual(reader.read().live2d.models,{});
   const model=path.join(dir,'assets','live2d','normal');
   fs.mkdirSync(model,{recursive:true});
   fs.writeFileSync(path.join(model,'model.model3.json'),'{}');
-  assert.equal(reader.read().id,base.id);
+  assert.equal(reader.read().card.id,base.id);
   assert.deepEqual(reader.read().live2d.models,{normal:'normal/model.model3.json'});
   const file=path.join(dir,'characters','local.json');
   const create=(...args)=>spawnSync(process.execPath,[path.join(dir,'scripts','create-card.cjs'),...args],{cwd:dir}).status;
   assert.equal(create('sora','空'),0);
-  const neutral=read(file);
+  const neutral=reader.read().card;
   assert.deepEqual(reader.read().live2d.models,{});
   assert.equal(neutral.id,'sora');
   assert.equal(neutral.name,'空');
   assert.deepEqual(neutral.examples,[]);
   assert.equal(neutral.voice,undefined);
+  assert.equal(reader.read().voice.reference_id,'');
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),neutral);
   assert.ok(!neutral.persona.includes(base.name));
   assert.notEqual(neutral.greeting,base.greeting);
   assert.equal(create('sample','--from-template'),1);
-  assert.deepEqual(read(file),neutral);
+  assert.deepEqual(reader.read().card,neutral);
+  assert.equal(fs.existsSync(path.join(dir,'config','id-sample')),false);
   fs.renameSync(file,path.join(dir,'characters','sora.json'));
+  assert.equal(create('sora','空'),1);
+  assert.equal(fs.existsSync(file),false);
   assert.equal(create('sample','--from-template'),0);
-  assert.deepEqual(read(file),{...base,id:'sample'});
+  assert.deepEqual(reader.read(),{...bundled,card:{...base,id:'sample'}});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),{...base,id:'sample'});
+  const voiceFile=path.join(dir,'config','id-sample','voice.md');
+  const custom=fs.readFileSync(voiceFile,'utf8').replace(bundled.voice.reference_id,'other-voice');
+  fs.writeFileSync(voiceFile,custom);
+  assert.equal(reader.read().voice.reference_id,'other-voice');
+  assert.equal(reader.readTemplate().voice.reference_id,bundled.voice.reference_id);
+  assert.deepEqual(reader.read().live2d,bundled.live2d);
+}));
+test('Markdown reads one data block and never imports prose or service keys',()=>{
+  const block = value => '```json\r\n'+JSON.stringify(value)+'\r\n```\r\n';
+  const voice={reference_id:'demo'};
+  const valid=block({voice});
+  assert.deepEqual(parseDocument('\uFEFF# 本地说明\r\n'+valid+'文字说明','voice'),voice);
+  for(const bad of [valid+valid,'',valid.replace('demo','"'),valid.replace(/\n```\r\n$/,''),
+      block({voice:{...voice,api_key:'demo'}}),block({voice,live2d:{}}),block({live2d:bundled.live2d})]){
+    assert.throws(()=>parseDocument(bad,'voice'));
+  }
+  assert.throws(()=>parseDocument(block({live2d:{...bundled.live2d,performance:{slots:24}}}),'live2d'));
+});
+test('a text-only card has isolated defaults; previous inline cards are read without being modified',()=>temporary(dir=>{
+  const file=path.join(dir,'profile.json');
+  const card={...base,id:'local_actor'};
+  fs.writeFileSync(file,JSON.stringify(card));
+  const isolated=read(file);
+  assert.equal(isolated.voice,undefined);
+  assert.deepEqual(isolated.live2d.expressions,{});
+  assert.deepEqual(isolated.card,card);
+  const old={...card,live2d:bundled.live2d,voice:{reference_id:'demo-v1'}};
+  const original=JSON.stringify(old);
+  fs.writeFileSync(file,original);
+  const legacy=read(file);
+  assert.deepEqual(legacy.card,card);
+  assert.deepEqual(legacy.live2d,bundled.live2d);
+  assert.equal(legacy.voice.reference_id,'demo-v1');
+  assert.equal(fs.readFileSync(file,'utf8'),original);
+  fs.writeFileSync(file,JSON.stringify({...old,voice:undefined}));
+  assert.equal(read(file).voice,undefined);
+  const folder=path.join(dir,'config','id-local_actor');
+  fs.mkdirSync(folder,{recursive:true});
+  fs.writeFileSync(path.join(folder,'voice.md'),'bad json');
+  fs.writeFileSync(file,JSON.stringify(card));
+  assert.throws(()=>read(file),/voice\.md/);
+  fs.writeFileSync(path.join(folder,'voice.md'),'```json\n{"voice":{"reference_id":"local-only"}}\n```\n');
+  assert.equal(read(file).voice.reference_id,'local-only');
+  fs.writeFileSync(path.join(folder,'live2d.md'),'no data');
+  assert.throws(()=>read(file),/live2d\.md/);
 }));
 test('missing or outside model references fail closed',()=>temporary(root=>{
   const dir=path.join(root,'assets','live2d');
@@ -111,8 +166,8 @@ test('diary proposals require matching sources and friend perspective',()=>{
   assert.ok(result(line,[2]).review);
   assert.ok(result('对方说“没有说过的句子”，我看了星图手册。',[1]).review);
 });
-test('card rejects impossible parameters and validates each motion group including index zero',()=>temporary(root=>{
-  const checked=options=>validate({...base,live2d:{...base.live2d,...options}});
+test('stage config rejects impossible parameters and validates each motion group including index zero',()=>temporary(root=>{
+  const checked=options=>validateStage({...bundled.live2d,...options});
   for(const invalid of [
     {parameters:{ParamMouthOpenY:{id:'Jaw',min:1,max:1}}},
     {parameters:{ParamEyeBallX:'Duplicate',ParamEyeBallY:'Duplicate'}},
@@ -129,7 +184,7 @@ test('card rejects impossible parameters and validates each motion group includi
     Expressions:[{Name:'Joy',File:'joy.exp3.json'}]
   }}));
   const config=checked({models:{normal:'sample.model3.json'},expressions:{smile:'Joy'},
-    motions:{nod:{group:'Gestures',index:0}},idle_motion:null}).live2d;
+    motions:{nod:{group:'Gestures',index:0}},idle_motion:null});
   const ok=inspect(root,config);
   assert.ok(ok.models.normal);
   assert.deepEqual(ok.warnings,[]);
@@ -189,14 +244,14 @@ test('default and alternate rigs use their own voice timing, tags and actions wi
   assert.equal(stage.getState().activeExpr,null);
 
   // Simulate the included control table. No character model, artwork or audio is loaded.
-  const preset=base.live2d;
+  const preset=bundled.live2d;
   face.expressions=Object.keys(preset.expression_offsets);
   face.getExpressionIndex=name=>face.expressions.indexOf(name);
   model.internalModel.motionManager.definitions={Default:Array.from({length:9},()=>({}))};
   played.length=0;
   vm.runInNewContext(source,context);
   stage=context.window.StageL2D;
-  await stage.init({models:{normal:'fixture'}},{addEventListener(){}},{},{character:base,getMouthLevel:()=>level});
+  await stage.init({models:{normal:'fixture'}},{addEventListener(){}},{},{character:{live2d:preset},getMouthLevel:()=>level});
   assert.deepEqual(played,[['Default',0,1]]);
   for(const [tag,name] of Object.entries(preset.expressions)){
     stage.applyEmotionTag(tag,{forceMotion:true,allowNeutralMotion:true,autoArms:false});

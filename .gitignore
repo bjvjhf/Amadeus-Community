@@ -19,6 +19,10 @@
 !/characters/
 /characters/*
 !/characters/template.json
+!/config/
+/config/*
+!/config/live2d.md
+!/config/voice.md
 !/assets/
 /assets/*
 !/assets/scenes/
@@ -87,6 +91,7 @@
 !/docs/LIVE2D.md
 !/docs/PIPELINE.md
 !/docs/PERFORMANCE.md
+!/docs/RIG.md
 !/scripts/
 /scripts/*
 !/scripts/*.cjs

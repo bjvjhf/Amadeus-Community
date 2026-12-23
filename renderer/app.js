@@ -1893,6 +1893,10 @@
       $('motionFace').value = 'joy';
     }
     $('armsToggleBtn').disabled = !axes.includes('ParamArmPose');
+    $('rigReport').hidden = true;
+    $('rigIds').hidden = true;
+    $('rigIds').open = false;
+    $('rigMapping').value = '';
     $('legacyPanel').hidden = parameterActing;
     $('parameterPanel').hidden = !parameterActing;
     const controls = [['MouthOpenY','张口'],['MouthForm','嘴角'],['LipWidth','唇宽'],['LipRound','圆唇'],
@@ -2243,6 +2247,13 @@
       $('faceHint').textContent = !ok ? '请等这句播放完再预览。' : Number.isInteger(id)
         ? '已定格。点击恢复自动，或直接开始下一轮。' : '下一轮会跟随对话。';
     }
+    $('checkRig').onclick = () => {
+      const report = window.StageL2D.inspectRig();
+      $('rigReport').textContent = window.RigPlan.describe(report);
+      $('rigReport').hidden = false;
+      $('rigIds').hidden = !report;
+      $('rigMapping').value = report ? JSON.stringify(report.parameters, null, 2) : '';
+    };
     $('showFace').onclick = () => preview(Number($('stillFace').value));
     $('playFace').onclick = () => preview(null, $('motionFace').value);
     $('autoFace').onclick = () => preview(null, 'neutral');
